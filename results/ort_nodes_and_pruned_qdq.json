@@ -1,0 +1,106 @@
+{
+  "ort_node_counts": {
+    "mnv2_fp32": {
+      "raw_total": 170,
+      "raw_top_ops": {
+        "Constant": 70,
+        "Conv": 52,
+        "Clip": 35,
+        "Add": 10,
+        "GlobalAveragePool": 1,
+        "Flatten": 1,
+        "Gemm": 1
+      },
+      "opt_total": 56,
+      "opt_top_ops": {
+        "Conv": 52,
+        "GlobalAveragePool": 1,
+        "ReorderOutput": 1,
+        "Flatten": 1,
+        "Gemm": 1
+      }
+    },
+    "mnv2_dyn_int8": {
+      "raw_total": 487,
+      "raw_top_ops": {
+        "Mul": 106,
+        "Constant": 70,
+        "Add": 63,
+        "DynamicQuantizeLinear": 53,
+        "Cast": 53,
+        "Reshape": 52,
+        "ConvInteger": 52,
+        "Clip": 35
+      },
+      "opt_total": 360,
+      "opt_top_ops": {
+        "Mul": 104,
+        "Add": 62,
+        "DynamicQuantizeLinear": 52,
+        "ConvInteger": 52,
+        "Cast": 52,
+        "Clip": 35,
+        "GlobalAveragePool": 1,
+        "Flatten": 1
+      }
+    },
+    "mnv2_static_qdq": {
+      "raw_total": 303,
+      "raw_top_ops": {
+        "DequantizeLinear": 172,
+        "QuantizeLinear": 66,
+        "Conv": 52,
+        "Add": 10,
+        "GlobalAveragePool": 1,
+        "Flatten": 1,
+        "Gemm": 1
+      },
+      "opt_total": 209,
+      "opt_top_ops": {
+        "DequantizeLinear": 76,
+        "QLinearConv": 37,
+        "QuantizeLinear": 36,
+        "Transpose": 32,
+        "Conv": 15,
+        "Add": 10,
+        "QLinearGlobalAveragePool": 1,
+        "Flatten": 1
+      }
+    }
+  },
+  "mnv2_s30_static_512": {
+    "acc": 30.61,
+    "per_class": {
+      "cocci": 100.0,
+      "healthy": 0.0,
+      "ncd": 0.0,
+      "salmo": 0.0
+    },
+    "cm": [
+      [
+        529,
+        0,
+        0,
+        0
+      ],
+      [
+        504,
+        0,
+        0,
+        0
+      ],
+      [
+        141,
+        0,
+        0,
+        0
+      ],
+      [
+        554,
+        0,
+        0,
+        0
+      ]
+    ]
+  }
+}

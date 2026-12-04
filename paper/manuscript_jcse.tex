@@ -3,12 +3,16 @@
 \usepackage{url}
 \usepackage{amsmath}
 \usepackage{amssymb}
-\usepackage{flushend}
+\usepackage{newtxtext,newtxmath}
+\usepackage{stfloats}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \usepackage{cite}
+\ifdefined\XeTeXversion
+  \renewcommand{\epsfig}[1]{\includegraphics{logo.pdf}}
+\fi
 
 \input{setup.tex}
 \renewcommand{\arraystretch}{0.82}
@@ -43,11 +47,11 @@
 	\affaddr{Department of Informatics, Faculty of Science and Technology, Universitas Darussalam Gontor, Ponorogo 63471, Indonesia} \\
 	\email{fatihalmumtaz76@student.cs.unida.gontor.ac.id} \\
 	\\
-	\authname{Farrel Ghozy Afifuddin} \\
+	\authname{Farrel Ghozy Affifudin} \\
 	\affaddr{Department of Informatics, Faculty of Science and Technology, Universitas Darussalam Gontor, Ponorogo 63471, Indonesia} \\
 	\email{farrelaffifudin@student.cs.unida.gontor.ac.id} \\
 }
-\shortauthors{F. J. Al Mumtaz and F. G. Afifuddin}
+\shortauthors{F. J. Al Mumtaz and F. G. Affifudin}
 
 \bottomstuff{
 $^*$ Corresponding Author: Fatih Jawwad Al Mumtaz (Email: fatihalmumtaz76@student.cs.unida.gontor.ac.id; Tel: +62-851-4339-6221).
@@ -55,30 +59,30 @@ $^*$ Corresponding Author: Fatih Jawwad Al Mumtaz (Email: fatihalmumtaz76@studen
 
 \category{Embedded Computing}
 
-\keywords{Edge Artificial Intelligence, post-training quantization collapse, structured channel pruning, depthwise separable convolution, embedded vision, Raspberry Pi 5, precision livestock farming.}
+\keywords{Edge Artificial Intelligence, post-training quantization collapse, structured channel pruning, depthwise separable convolution, Raspberry Pi 5, precision livestock farming.}
 
 \begin{document}
 
 \begin{abstract}
-Deploying lightweight convolutional neural networks on micro-edge devices enables automated poultry disease surveillance in low-connectivity rural agricultural facilities. However, post-training INT8 quantization—the prevailing edge compression standard—exhibits catastrophic accuracy failure on depthwise-separable topologies. In this paper, we localize, mathematically diagnose, and mitigate this quantization collapse across MobileNetV2, ShuffleNetV2, and EfficientNet-B0 on a decontaminated 8,153-image benchmark ($n=1,728$ test samples). While dynamic INT8 preserves MobileNetV2 and ShuffleNetV2, it collapses EfficientNet-B0 from 98.55\% to 10.42\%, where 97.0\% of test predictions degenerate into Newcastle Disease. Layer-wise signal-to-quantization-noise ratio (SQNR) formulation demonstrates that cross-channel weight variance ($\Delta_w \approx 14.8$) in depthwise convolutions degrades effective bit-width to $B_{\text{eff}} \le 4.09$ bits under per-tensor scaling. Static per-channel Quantize-Dequantize (QDQ) calibration mitigates this failure, restoring EfficientNet-B0 to 94.56\% and MobileNetV2 to 97.74\%. Crucially, we show that structured channel pruning induces lethal minority-class starvation, collapsing Newcastle Disease recall to 53.90\% under static QDQ; class-weighted distillation recovers recall to 82.27\%. On Raspberry Pi 5 under ONNX Runtime, static per-channel QDQ fuses into native \texttt{QLinearConv} kernels, delivering up to 159.1 FPS and outperforming pruned models on the edge Pareto frontier.
+Lightweight convolutional neural networks on edge single-board computers enable automated poultry disease surveillance in low-connectivity farms, yet post-training INT8 quantization can trigger severe accuracy collapse on EfficientNet-B0's depthwise-separable layers. We localize, analyze, and mitigate this collapse across MobileNetV2, ShuffleNetV2, and EfficientNet-B0 on a decontaminated 8,153-image benchmark ($n=1,728$ test). While dynamic INT8 preserves MobileNetV2 and ShuffleNetV2, EfficientNet-B0 collapses from 98.55\% to 10.42\%, with 97.0\% of predictions degenerating into Newcastle Disease. Layer-wise signal-to-quantization-noise ratio (SQNR) analysis shows that cross-channel weight variance (median $P_{95}/P_5 = 28.59\times$, worst layer $75.64\times$) in batch-norm-folded depthwise convolutions degrades mean depthwise SQNR to 27.97\,dB and zeroes 57 channels under per-tensor scaling. Static per-channel Quantize-Dequantize (QDQ) calibration restores depthwise SQNR to 44.42\,dB, recovering EfficientNet-B0 to 90.22\% (512-image balanced) and 94.56\% (100-image single-class), while MobileNetV2 and ShuffleNetV2 both reach 97.69\%. Furthermore, 12-epoch unweighted structured channel pruning ($s=0.30$) drops MobileNetV2 Newcastle Disease recall to 53.90\% under static QDQ, whereas 30-epoch class-weighted fine-tuning with distillation yields 82.27\% (with 30-epoch FP32 controls showing that extended fine-tuning and class weighting drive most of the gain). On Raspberry Pi 5 (200 runs, ONNX Runtime), static per-channel QDQ fuses into native \texttt{QLinearConv} kernels, achieving 152.4\,FPS (ShuffleNetV2) and outperforming tested MobileNetV2/EfficientNet-B0 pruned variants.
 \end{abstract}
 
 \maketitle
 
 \section{Introduction}
-Avian infectious pathologies, notably Coccidiosis, Salmonella, and Newcastle Disease, pose severe economic risks and global food security challenges across commercial and smallholder poultry facilities \cite{machuve2021poultry,dianyo2022fecal}. In rural livestock farms, continuous clinical veterinary inspection is cost-prohibitive, leading to delayed disease identification and rapid flock-wide mortality. To overcome these logistical barriers, automated visual diagnostic systems operating directly on edge embedded micro-nodes, such as low-cost single-board computers situated within coop perimeters, have emerged as a vital precision agriculture paradigm. Edge inference eliminates dependence on intermittent cloud connectivity, safeguards biosecurity data privacy, and provides instantaneous diagnostic feedback.
+Avian infectious pathologies, notably Coccidiosis, Salmonella, and Newcastle Disease, pose severe economic risks and global food security challenges across commercial and smallholder poultry facilities \cite{machuve2021poultry,dianyo2022fecal}. In rural livestock farms, continuous clinical veterinary inspection is cost-prohibitive, leading to delayed disease identification and rapid flock-wide mortality. To overcome these logistical barriers, automated visual diagnostic systems operating directly on edge embedded micro-nodes, such as low-cost single-board computers situated within coop perimeters, have emerged as a practical precision agriculture approach. Edge inference eliminates dependence on intermittent cloud connectivity, safeguards biosecurity data privacy, and provides instantaneous diagnostic feedback.
 
-While high-performance edge single-board computers (such as the Raspberry Pi 5 with 8\,GB LPDDR4X RAM) possess sufficient memory bandwidth to execute uncompressed FP32 models in real time (exceeding 50 to 110 FPS), micro-edge agricultural monitoring tiers (such as microcontrollers with sub-2\,MB on-chip memory) operate under distinct physical constraints \cite{jacob2018quantization,wu2019tinyml}. In microcontroller architectures, model parameters reside in non-volatile Flash, whereas volatile SRAM must accommodate dynamic activation tensors. For MobileNetV2 ($224 \times 224$), peak activation buffers exceed 1.2\,MB, which cannot fit into typical microcontroller SRAM (256--512\,KB) without memory-efficient patch streaming \cite{lin2022mcunetv2}; structured channel pruning compresses Flash storage but does not fundamentally resolve peak activation SRAM constraints in early convolutional layers. Conversely, on modern edge single-board computers with multi-gigabyte RAM, memory capacity does not constrain inference. This architectural disparity necessitates a systematic empirical investigation into whether structured channel pruning or integer quantization provides genuine Pareto acceleration on edge application processors without compromising veterinary clinical safety. Eight-bit integer (INT8) quantization represents the prevailing industry standard for edge deployment, typically delivering a fourfold reduction in model storage footprint and accelerating matrix multiplication routines through integer vector ALUs.
+While high-performance edge single-board computers (such as the Raspberry Pi 5 with 8\,GB LPDDR4X RAM) possess sufficient memory bandwidth to execute uncompressed FP32 models at 24.7 to 109.3\,FPS (Table~\ref{tab:hardware_full}), micro-edge agricultural monitoring tiers (such as microcontrollers with sub-2\,MB on-chip memory) operate under distinct physical constraints \cite{jacob2018quantization,wu2019tinyml}. In microcontroller architectures, model parameters reside in non-volatile Flash, whereas volatile SRAM must accommodate dynamic activation tensors. For MobileNetV2 ($224 \times 224$), peak activation buffers exceed 1.2\,MB, which cannot fit into typical microcontroller SRAM (256--512\,KB) without memory-efficient patch streaming \cite{lin2022mcunetv2}; structured channel pruning compresses Flash storage but does not fundamentally resolve peak activation SRAM constraints in early convolutional layers. Conversely, on modern edge single-board computers with multi-gigabyte RAM, memory capacity does not constrain inference. This architectural disparity necessitates a systematic empirical investigation into whether structured channel pruning or integer quantization provides genuine Pareto acceleration on edge application processors without compromising veterinary clinical safety. Eight-bit integer (INT8) quantization represents the prevailing industry standard for edge deployment, typically delivering a fourfold reduction in model storage footprint and accelerating matrix multiplication routines through integer vector ALUs.
 
-While INT8 post-training quantization is widely assumed to incur negligible accuracy loss ($< 1\%$) on traditional over-parameterized convolutional networks such as ResNet, compact parameter-efficient architectures often exhibit fragile numerical characteristics. In particular, we demonstrate that EfficientNet-B0 \cite{tan2019efficientnet} undergoes catastrophic quantization collapse when quantized naively using standard dynamic 8-bit integer formats. Its top-1 diagnostic accuracy plummets precipitously from 98.55\% in 32-bit floating-point (FP32) precision down to 10.42\% in INT8 precision, rendering the autonomous diagnostic system completely unusable. This failure occurs silently, producing confident but uniformly erroneous diagnostic classifications across all clinical disease categories.
+While INT8 post-training quantization is widely assumed to incur negligible accuracy loss ($< 1\%$) on traditional over-parameterized convolutional networks such as ResNet, compact parameter-efficient architectures often exhibit fragile numerical characteristics. In particular, we demonstrate that EfficientNet-B0 \cite{tan2019efficientnet} undergoes catastrophic quantization collapse when quantized naively using standard dynamic 8-bit integer formats. Its top-1 diagnostic accuracy drops sharply from 98.55\% in 32-bit floating-point (FP32) precision down to 10.42\% in INT8 precision, rendering the autonomous diagnostic system completely unusable. This failure occurs silently, producing confident but uniformly erroneous diagnostic classifications across all clinical disease categories.
 
-In this paper, we conduct a systematic empirical and theoretical investigation that isolates, mathematically diagnoses, and mitigates post-training quantization collapse on compact vision models. Fig.~\ref{fig:pipeline} illustrates our complete methodological pipeline. We first establish a sound experimental foundation by conducting a perceptual hash audit on widely cited public poultry datasets, auditing public benchmark integrity and removing duplicate image pairs that introduce optimistic evaluation bias. We subsequently formulate the signal-to-quantization-noise ratio (SQNR) across network layers, demonstrating that severe cross-channel weight variance in depthwise separable convolutions is the primary driver of numerical degradation. 
+In this paper, we conduct a systematic empirical case study that isolates, diagnoses via layer-wise SQNR analysis, and mitigates post-training quantization collapse on compact vision models. Fig.~\ref{fig:pipeline} illustrates our complete methodological pipeline. We first establish a sound experimental foundation by conducting a perceptual hash audit on widely cited public poultry datasets to eliminate potential evaluation leakage across train, validation, and test splits. We subsequently formulate the signal-to-quantization-noise ratio (SQNR) across network layers, demonstrating that severe cross-channel weight variance in depthwise separable convolutions is a primary factor in numerical degradation.
 
-To resolve this limitation, we develop a static per-channel Quantize-Dequantize calibration protocol that restores diagnostic fidelity across all architectures without requiring expensive retraining. We further explore the interaction between structured channel pruning and integer quantization, identifying how unweighted loss starves minority lethal classes and validating class-weighted knowledge distillation. Finally, we benchmark all configurations on a physical Raspberry Pi 5 embedded system, analyzing execution latency, native vector instruction acceleration, multithreading efficiency, and off-grid battery autonomy.
+To resolve this limitation, we develop a static per-channel Quantize-Dequantize calibration protocol that restores diagnostic fidelity across unpruned architectures without requiring expensive retraining. We further explore the interaction between structured channel pruning and integer quantization, identifying how unweighted loss under-trains minority lethal classes and evaluating class-weighted knowledge distillation. Finally, we benchmark all configurations on a physical Raspberry Pi 5 embedded SBC under ONNX Runtime (\texttt{performance} governor, 200 timed runs), analyzing 1-thread and 4-thread execution latency and native vector instruction acceleration. An earlier preliminary five-page study was accepted for presentation at IEEE ICAIDES 2026 \cite{almumtaz2026icaides}; the present article substantially extends that work with: (i) controlled 512-image balanced static QDQ replication across all three architectures, (ii) Dependency Graph (DepGraph) structured channel pruning sweeps with 12- vs.\ 30-epoch class-weighted and distillation ablations, (iii) paired McNemar equivalence testing on MobileNetV2 and ShuffleNetV2 (complementing the EfficientNet-B0 McNemar test in \cite{almumtaz2026icaides}), and (iv) expanded 200-iteration Raspberry Pi 5 profiling across baseline, quantized, and pruned topologies.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.84\linewidth]{figures/system_pipeline_jcse.png}
+\includegraphics[width=0.98\linewidth]{figures/system_pipeline_jcse.png}
 \caption{Architectural overview of the proposed edge avian diagnostic framework, encompassing five methodological stages: sterile dataset hygiene audit, baseline failure mode localization, Dependency Graph structured channel pruning, static per-channel QDQ calibration recovery, and physical edge deployment on Raspberry Pi 5.}
 \label{fig:pipeline}
 \end{figure}
@@ -88,12 +92,12 @@ The remainder of this article is organized as follows. Section II reviews relate
 \section{Related Work}
 Early computational approaches to poultry pathology relied predominantly on hand-crafted texture descriptors and classical classifiers \cite{machuve2021poultry}. With modern representation learning, convolutional neural networks such as MobileNetV2 \cite{sandler2018mobilenetv2}, ShuffleNetV2 \cite{ma2018shufflenet}, and EfficientNet-B0 \cite{tan2019efficientnet} achieved classification accuracies exceeding 95\% on curated datasets \cite{dianyo2022fecal,almumtaz2026icaides}, with visual localization methods confirming diagnostic feature alignment \cite{selvaraju2017gradcam}. However, public veterinary vision benchmarks are often acquired via burst photography under static farm conditions, risking near-duplicate frames across train and test partitions. When split randomly without duplicate verification, published models risk reporting unverified generalization metrics that conceal real-world failure modes. Real-time CNN–Transformer pipelines proposed for embedded monitoring likewise report frame rates on desktop-class hardware (Core i9 CPU, Tesla V100 GPU) \cite{lei2026realtime}, and their authors note that added model complexity calls for further lightweighting; integer quantization and operator-fusion behavior on embedded CPUs thus remain uncharacterized.
 
-Model compression via quantization and channel pruning is essential to adapt convolutional networks to resource-constrained edge hardware \cite{jacob2018quantization,wu2019tinyml}. Standard post-training INT8 quantization maps 32-bit floating-point tensors into signed 8-bit integers via dynamic runtime scaling or static calibration \cite{nagel2021whitepaper,gholami2022survey}. While dense convolutional layers quantize stably, depthwise separable convolutions decouple spatial filtering from channel mixing, exhibiting severe numerical fragility when subjected to global per-tensor scaling across diverse channel magnitudes \cite{krishnamoorthi2018quantizing,banner2019post,sheng2018quantization,yun2021smooth}. Complementarily, structured channel pruning physically removes redundant filters to shrink latency and memory footprint \cite{han2015deep,he2017channel,blalock2020state}. The Dependency Graph (DepGraph) framework \cite{fang2023depgraph} synchronizes coupled layers across residual skip connections, enabling structured pruning of compact backbones. Nevertheless, the interplay between structured pruning, integer quantization collapse, and minority class sensitivity in agricultural disease surveillance remains insufficiently characterized.
+Model compression via quantization and channel pruning is essential to adapt convolutional networks to resource-constrained edge hardware \cite{jacob2018quantization,wu2019tinyml}. Standard post-training INT8 quantization maps 32-bit floating-point tensors into signed 8-bit integers via dynamic runtime scaling or static calibration \cite{nagel2021whitepaper,gholami2022survey}. While dense convolutional layers quantize stably, depthwise separable convolutions decouple spatial filtering from channel mixing, exhibiting severe numerical fragility when subjected to global per-tensor scaling across diverse channel magnitudes \cite{krishnamoorthi2018quantizing,banner2019post,nagel2019dfq,sheng2018quantization,yun2021smooth}. Complementarily, structured channel pruning physically removes redundant filters to shrink latency and memory footprint \cite{han2015deep,he2017channel,blalock2020state}. The Dependency Graph (DepGraph) framework \cite{fang2023depgraph} synchronizes coupled layers across residual skip connections, enabling structured pruning of compact backbones. Nevertheless, the interplay between structured pruning, integer quantization collapse, and minority class sensitivity in agricultural disease surveillance remains insufficiently characterized.
 
 \section{Dataset Integrity Audit and Sterile Split Protocol}
-A critical prerequisite for edge benchmarking is verifying dataset integrity. We conducted an algorithmic duplicate audit on the public poultry benchmark published by Dianyo et al. on Hugging Face (\texttt{Dianyo/poultry-fecal-fl}) \cite{dianyo2022fecal}, compiled from 8,770 fecal images (partitioned by the publisher into 5,614 train, 1,402 val, and 1,754 test images) derived from Machuve et al. (Zenodo 4628934) \cite{machuve2021poultry}. Using discrete cosine transform (DCT) perceptual hashing ($D_H \le 5$), the audit uncovered 617 near-duplicate image pairs (316 cross-partition: 156 train-test, 108 train-val, 52 val-test; 301 intra-partition) resulting from camera burst captures under static coop illumination.
+A critical prerequisite for edge benchmarking is verifying dataset integrity. We conducted an algorithmic duplicate audit on the public poultry benchmark published by Dianyo et al. on Hugging Face (\texttt{Dianyo/poultry-fecal-fl}) \cite{dianyo2022fecal}, compiled from 8,770 fecal images (7,016 train and 1,754 test) derived from Machuve et al. (Zenodo 4628934) \cite{machuve2021poultry}. Partitioning the 7,016 training images 80/20 (random seed 42) yields 5,614 train, 1,402 val, and 1,754 test images. Using discrete cosine transform (DCT) perceptual hashing ($D_H \le 5$), the audit uncovered 617 near-duplicate image pairs (316 cross-partition: 156 train-test, 108 train-val, 52 val-test; 301 intra-partition) resulting from camera burst captures under static coop illumination.
 
-To guarantee data hygiene while preserving the publisher's test partition for comparative validity, we applied a priority rule ($\text{test} > \text{val} > \text{train}$): cross-partition twin images were purged from training and validation sets, and internal test duplicates were removed. This protocol purged 526 images from train, 65 from val, and 26 from test, establishing an 8,153-image sterile dataset (5,088 train, 1,337 val, 1,728 test; Table~\ref{tab:dataset}). To quantify authentic data leakage bias without confounding, we trained MobileNetV2 for 30 epochs directly on the raw uncurated training set ($n=5,614$, containing duplicate twins) and evaluated it on the 156 leaked test frames versus the 1,598 clean frames: the model achieved 98.08\% (153/156) on leaked frames vs. 98.06\% (1,567/1,598) on clean frames, confirming an empirical leakage bias of only +0.02\,pp ($\text{SE} \approx 1.1\%$). This difference is indistinguishable from stochastic sampling noise, proving that duplicate co-occurrence did not inflate published generalization metrics; decontamination is maintained as rigorous scientific hygiene.
+To guarantee data hygiene while preserving the publisher's test partition for comparative validity, we applied a priority rule ($\text{test} > \text{val} > \text{train}$): cross-partition twin images were purged from training and validation sets, and internal test duplicates were removed. This protocol purged 526 images from train, 65 from val, and 26 from test, establishing an 8,153-image sterile dataset (5,088 train, 1,337 val, 1,728 test; Table~\ref{tab:dataset}). (Note that an earlier preliminary deduplication pass in \cite{almumtaz2026icaides} produced 5,100/1,325/1,728 splits across 303 cross-split pairs; all training, pruning, and quantization experiments in this article use the canonical \texttt{sterile\_split\_manifest.json} rebuild of 5,088/1,337/1,728, matching $w_{\text{NCD}} = 5,088/(4\times 417) = 3.05$.) To quantify authentic data leakage bias without confounding, we trained MobileNetV2 for 30 epochs directly on the raw uncurated training set ($n=5,614$, containing duplicate twins) and evaluated it on the 156 leaked test frames versus the 1,598 clean frames: the model achieved 98.08\% (153/156) on leaked frames vs. 98.06\% (1,567/1,598) on clean frames, confirming an empirical leakage bias of only +0.02\,pp ($\text{SE} \approx 1.1\%$). This difference is indistinguishable from stochastic sampling noise, though with $n=156$ ($\text{SE} \approx 1.1\%$) near ceiling accuracy (~98\%) the test has limited statistical power to detect small leakage effects, and DCT pHash does not capture bird-level or farm-level correlation across non-duplicate frames; decontamination is maintained as rigorous scientific hygiene.
 
 \begin{table}
 \centering
@@ -115,16 +119,16 @@ Newcastle Disease (NCD)      & 417   & 110 & 141 (8.2\%)  & 668   \\
 }
 \end{table}
 
-In veterinary field diagnostics, clinical sample collection is naturally imbalanced: acute, high-mortality viral pathogens such as Newcastle Disease yield fewer observational instances ($n=141$ in the test split, representing 8.16\% class prevalence) relative to endemic conditions such as Coccidiosis ($n=529$) and Salmonella ($n=554$). This natural disparity makes class-specific sensitivity—especially for Newcastle Disease—the primary safety metric for edge deployment, as representational erosion directly impacts outbreak containment. All diagnostic metrics reported throughout this article are strictly evaluated on this sterile test split ($n=1,728$).
+In veterinary field diagnostics, clinical sample collection is naturally imbalanced: acute, high-mortality viral pathogens such as Newcastle Disease yield fewer observational instances ($n=141$ in the test split, representing 8.16\% class prevalence) relative to endemic conditions such as Coccidiosis ($n=529$) and Salmonella ($n=554$). This natural disparity makes class-specific sensitivity, especially for Newcastle Disease, the primary safety metric for edge deployment, as representational erosion directly impacts outbreak containment. All diagnostic metrics reported throughout this article are strictly evaluated on this sterile test split ($n=1,728$).
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.62\linewidth]{figures/training_review_gate0.png}
-\caption{Training and validation learning trajectories across 30 epochs on the sterile dataset: (a) cross-entropy loss convergence, and (b) validation top-1 accuracy curves comparing MobileNetV2, ShuffleNetV2, and EfficientNet-B0.}
+\includegraphics[width=0.96\linewidth]{figures/training_review_gate0.png}
+\caption{Training and validation learning trajectories across 50 epochs on the sterile dataset: (a) cross-entropy loss convergence, and (b) validation top-1 accuracy curves comparing MobileNetV2, ShuffleNetV2, and EfficientNet-B0.}
 \label{fig:training_curves}
 \end{figure}
 
-Using the sterile training set, we trained MobileNetV2 (1.0$\times$), ShuffleNetV2 (0.5$\times$), and EfficientNet-B0 from ImageNet pre-trained weights for 30 epochs using Adam ($lr=1 \times 10^{-4}$, weight decay $1 \times 10^{-5}$, batch size 32, cosine annealing). Data augmentation included horizontal flips, affine rotations ($\pm 15^\circ$), color jittering, and ImageNet normalization. As shown in Fig.~\ref{fig:training_curves}, all architectures converged stably within 20 epochs, with validation accuracies exceeding 97\% (EfficientNet-B0 reaching 98.73\% peak).
+Using the sterile training set, we trained MobileNetV2 (1.0$\times$), ShuffleNetV2 (0.5$\times$), and EfficientNet-B0 from ImageNet pre-trained weights for 50 epochs using Adam ($lr=1 \times 10^{-4}$, weight decay $1 \times 10^{-4}$, batch size 32, cosine annealing), retaining the best-validation-accuracy checkpoint. Data augmentation included horizontal flips, affine rotations ($\pm 15^\circ$), color jittering, and ImageNet normalization. As shown in Fig.~\ref{fig:training_curves}, all architectures converged stably, with validation accuracies exceeding 97\% (EfficientNet-B0 reaching 98.73\% peak).
 
 \section{Diagnostic Localization of INT8 Quantization Collapse}
 
@@ -148,12 +152,12 @@ EfficientNet-B0          & \textbf{98.55\%} & 15.30 MB & \textbf{10.42\%} & 4.16
 }
 \end{table}
 
-The empirical evaluation reveals a profound disparity between the three architectures. ShuffleNetV2 and MobileNetV2 demonstrate remarkable quantization resilience, incurring minor accuracy drops of 0.24\% and 0.81\%, respectively, while shrinking storage requirements by approximately 3.3$\times$ to 3.7$\times$. In stark contrast, EfficientNet-B0 undergoes a complete breakdown. Despite achieving the highest uncompressed accuracy of 98.55\%, its dynamic INT8 counterpart plummets to 10.42\%. Detailed analysis of the predictions shows that 97.0\% of test images (1,676 out of 1,728) collapse into Newcastle Disease, with trivial discrimination across Coccidiosis (2.27\%), Healthy (4.76\%), and Salmonella (0.54\%).
+The empirical evaluation reveals a sharp contrast across the three architectures. ShuffleNetV2 and MobileNetV2 remain resilient to quantization, incurring minor accuracy drops of 0.24\% and 0.81\%, respectively, while shrinking storage requirements by approximately 3.3$\times$ to 3.7$\times$ (an earlier ONNX export evaluated in \cite{almumtaz2026icaides} yielded 97.63\% and 97.28\%, with McNemar $p=1.0$ and $p=0.0455$ vs.\ FP32). Conversely, EfficientNet-B0 undergoes a complete breakdown. Despite achieving the highest uncompressed accuracy of 98.55\%, its dynamic INT8 counterpart plummets to 10.42\%. Detailed analysis of the predictions shows that 97.0\% of test images (1,676 out of 1,728) collapse into Newcastle Disease, with trivial discrimination across Coccidiosis (2.27\%), Healthy (4.76\%), and Salmonella (0.54\%).
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.62\linewidth]{figures/confusion_eb0_2panel.png}
-\caption{Contrastive confusion matrices for EfficientNet-B0 on the sterile test split ($n=1,728$): (a) catastrophic mode collapse under naive dynamic INT8 quantization, where predictions degenerate predominantly (97.0\%) into Newcastle Disease, and (b) restored diagnostic discrimination following static per-channel QDQ calibration (94.56\% top-1 accuracy).}
+\includegraphics[width=0.98\linewidth]{figures/confusion_eb0_2panel.png}
+\caption{Contrastive confusion matrices for EfficientNet-B0 on the sterile test split ($n=1,728$): (a) catastrophic mode collapse under naive dynamic INT8 quantization, where predictions degenerate predominantly (97.0\%) into Newcastle Disease, and (b) restored diagnostic discrimination following static per-channel QDQ calibration with 512-image balanced calibration (90.22\% top-1 accuracy).}
 \label{fig:confusion_eb0}
 \end{figure}
 
@@ -161,15 +165,18 @@ Fig.~\ref{fig:confusion_eb0}(a) visualizes this catastrophic mode collapse. To v
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.70\linewidth]{figures/confusion_gate0.png}
-\caption{Four-panel confusion matrices for baseline architectures on the sterile test partition, confirming stable diagnostic discrimination for MobileNetV2 and ShuffleNetV2 alongside the uncompressed EfficientNet-B0 baseline.}
+\includegraphics[width=0.98\linewidth]{figures/confusion_gate0.png}
+\caption{Six-panel confusion matrices for baseline architectures on the sterile test partition, confirming stable diagnostic discrimination for MobileNetV2 and ShuffleNetV2 (FP32 and dynamic INT8) alongside EfficientNet-B0.}
 \label{fig:confusion_gate0}
 \end{figure}
 
 \subsection{Mathematical Signal-to-Quantization-Noise Ratio Analysis}
 To understand why EfficientNet-B0 collapses while MobileNetV2 and ShuffleNetV2 remain intact, we formulate a layer-wise signal-to-quantization-noise ratio (SQNR) framework. For any convolutional weight tensor $W \in \mathbb{R}^{C_{\text{out}} \times C_{\text{in}} \times K \times K}$, the quantization noise introduced by integer discretization is defined as the error residual between the true floating-point weight and its dequantized reconstruction:
 \begin{equation}
-e_{c,i} = W_{c,i} - \hat{W}_{c,i} = W_{c,i} - S \cdot \left( \text{clip}\left(\left\lfloor \frac{W_{c,i}}{S} \right\rceil + Z, -128, 127 \right) - Z \right)
+\begin{split}
+e_{c,i} &= W_{c,i} - \hat{W}_{c,i} \\
+        &= W_{c,i} - S \cdot \left( \text{clip}\left(\left\lfloor \frac{W_{c,i}}{S} \right\rceil + Z, -128, 127 \right) - Z \right)
+\end{split}
 \end{equation}
 The layer-wise SQNR, expressed in decibels (dB), measures the ratio of signal power to quantization distortion power:
 \begin{equation}
@@ -186,22 +193,18 @@ We define the cross-channel dynamic range ratio $\Delta_{w,l}$ as the disparity 
 \Delta_{w,l} = \frac{\max_{c} \|W_{l,c}\|_\infty}{\min_{c} \|W_{l,c}\|_\infty}
 \end{equation}
 
-Under per-tensor quantization, the shared step size $S_l = \max_c \|W_{l,c}\|_\infty / 127$ is dominated by the channel with the largest absolute weight norm. For any individual channel $c$ whose magnitude is significantly smaller than the layer maximum ($\|W_{l,c}\|_\infty \ll \max_{c'} \|W_{l,c'}\|_\infty$), the maximum discrete integer level available to its weights is restricted to:
+Under per-tensor quantization, the shared step size $S_l = \max_c \|W_{l,c}\|_\infty / 127$ is dominated by the channel with the largest absolute weight norm. Defining the per-channel dynamic range ratio $\Delta_{w,l,c} = \frac{\max_{c'} \|W_{l,c'}\|_\infty}{\|W_{l,c}\|_\infty}$, for any individual channel $c$ whose magnitude is significantly smaller than the layer maximum ($\Delta_{w,l,c} \gg 1$), the maximum discrete integer level available under round-to-nearest quantization is restricted to:
 \begin{equation}
-q_{l,c}^{\max} \le \left\lfloor \frac{\|W_{l,c}\|_\infty}{S_l} \right\rfloor = \left\lfloor \frac{127}{\Delta_{w,l,c}} \right\rfloor
+q_{l,c}^{\max} = \left\lfloor \frac{\|W_{l,c}\|_\infty}{S_l} \right\rceil = \left\lfloor \frac{127}{\Delta_{w,l,c}} \right\rceil
 \end{equation}
-When the cross-channel dynamic range disparity is large ($\Delta_{w,l} \approx 14.8$, as measured in EfficientNet-B0), the available discrete levels for the smallest channels contract to $q^{\max} \le \lfloor 127 / 14.8 \rfloor = 8$. Consequently, the effective quantization bit-width of channel $c$ collapses to:
-\begin{equation}
-B_{\text{eff},l,c} \le \log_2 \left( 2 \cdot q_{l,c}^{\max} + 1 \right) \le \log_2(17) \approx 4.09 \text{ bits}
-\end{equation}
-Rather than an all-zero underflow (which would require an extreme disparity $\Delta_{w,l} > 254$), this dynamic range bottleneck forces depthwise channels to be represented with only 8 to 16 coarse quantization bins. In depthwise separable layers, each channel functions as an isolated 2D spatial filter without inter-channel linear combination. The coarse discretization noise destroys high-frequency spatial gradients and introduces phase distortion across spatial feature maps, propagating compounding classification errors that drive the network into a single degenerate mode. Specifically, the worst-channel SQNR across depthwise kernels in EfficientNet-B0 drops to 8.4\,dB under per-tensor scaling due to dynamic range truncation on low-magnitude channels (averaging 14.1\,dB across depthwise layers), whereas per-channel quantization allocates an independent scale factor $S_{l,c}$ to every filter, restoring the full 8-bit dynamic range ($B_{\text{eff}} = 8.0$ bits) and elevating depthwise SQNR to 28.5\,dB. In contrast, MobileNetV2 depthwise layers exhibit a significantly tighter cross-channel distribution ($\Delta_{w,l} < 3.2$), preserving $B_{\text{eff}} \ge 6.3$ bits and an average depthwise SQNR of 24.2\,dB even under global per-tensor scaling.
+Under round-to-nearest ($Z=0$), all weights in channel $c$ round to zero whenever $\|W_{l,c}\|_\infty < 0.5\,S_l$, i.e., when $\Delta_{w,l,c} > 254$. When the cross-channel dynamic range disparity is large, the available discrete levels for the smallest channels contract sharply ($B_{\text{eff},l,c} = \log_2(2q_{l,c}^{\max} + 1)$ bits). Inspection of the exported ONNX FP32 graphs confirms zero remaining \texttt{BatchNormalization} nodes, meaning batch normalization has already been folded into convolutional weights prior to quantization, which amplifies cross-channel scale variance in depthwise filters. Across EfficientNet-B0's 16 batch-norm-folded depthwise layers, the median $P_{95}/P_5$ channel-range ratio is $28.59\times$ (reaching $75.64\times$ and $\max/\min = 767.68\times$ in the 480-channel \texttt{features.5.0} depthwise layer), compared with $5.43\times$ in MobileNetV2 and $10.59\times$ in ShuffleNetV2 (pre-folding PyTorch channel statistics in \cite{almumtaz2026icaides} reported $39.94\times$, $9.20\times$, and $5.32\times$, respectively, with worst layer $112\times$). Under per-tensor symmetric INT8 scaling, 57 depthwise channels across EfficientNet-B0 (27 in the worst layer alone) round entirely to zero ($q^{\max}=0$, $B_{\text{eff}}=0$ bits, 0\,dB SQNR), reducing mean depthwise SQNR to 27.97\,dB (vs.\ 36.00\,dB in MobileNetV2 and 38.87\,dB in ShuffleNetV2). Per-channel scaling assigns an independent scale $S_{l,c}$ to each filter, eliminating zero-quantized channels and elevating mean depthwise SQNR to 44.42\,dB (+16.45\,dB). We hypothesize that zero-quantized depthwise channels strip out spatial fecal diagnostic features, leaving residual and classifier bias pathways dominated by the Newcastle Disease logit, though establishing exact causal attribution would require single-layer sensitivity tests.
 
 \subsection{Layer-Wise Quantization Ablation}
-To experimentally isolate the exact architectural components responsible for quantization collapse, we performed a controlled layer-by-layer ablation study on EfficientNet-B0. We constructed six targeted quantization configurations, systematically alternating between per-tensor and per-channel scaling schemes across depthwise convolutions, pointwise convolutions, and Squeeze-and-Excitation (SE) attention blocks.
+To experimentally isolate the exact architectural components responsible for quantization collapse, we performed a controlled layer-by-layer ablation study on EfficientNet-B0. We constructed nine targeted quantization configurations (Configs A--G, including 100-image single-class vs.\ 512-image balanced calibration variants B$'$ and E$'$), systematically alternating between per-tensor and per-channel scaling schemes across depthwise convolutions, pointwise convolutions, and Squeeze-and-Excitation (SE) attention blocks.
 
 \begin{table}
 \centering
-\caption{Layer-Wise Quantization Ablation on EfficientNet-B0 ($n=1,728$)}
+\caption{Layer-Wise Quantization Ablation on EfficientNet-B0 ($n=1,728$; Configs C, D, F, G use 100-image single-class calibration)}
 \label{tab:ablation}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{cllc}
@@ -209,33 +212,36 @@ To experimentally isolate the exact architectural components responsible for qua
 \textbf{Config} & \textbf{Precision Scheme} & \textbf{Target Layers} & \textbf{Test Accuracy} \\
 \midrule
 A & Dynamic INT8 & All layers & 10.42\% \\
-B & Static Per-Tensor & All layers (MinMax) & 9.32\% \\
+B & Static Per-Tensor & All layers (100 single-class) & 9.32\% \\
+B$'$ & Static Per-Tensor & All layers (512 balanced) & 11.28\% \\
 C & Static Per-Channel & Depthwise layers ONLY & 93.46\% \\
 D & Static Per-Channel & Non-depthwise layers ONLY & 8.33\% \\
-E & Static Per-Channel & All Conv layers (QDQ) & \textbf{94.56\%} \\
+E & Static Per-Channel & All Conv (100 single-class) & \textbf{94.56\%} \\
+E$'$ & Static Per-Channel & All Conv (512 balanced) & 90.22\% \\
 F & Mixed FP32/INT8 & SE-blocks kept in FP32 & 12.44\% \\
+G & Mixed FP32/INT8 & Depthwise kept in FP32 & 97.16\% \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-Table~\ref{tab:ablation} presents the empirical results of this ablation. The findings definitively localize the root cause of quantization collapse:
-First, Configuration B demonstrates that switching from dynamic to static per-tensor quantization fails to prevent collapse (9.32\% accuracy), confirming that the failure is not caused by dynamic activation sampling but by cross-channel dynamic range truncation.
+Table~\ref{tab:ablation} presents the empirical results of this ablation. The findings isolate the primary factor in quantization collapse:
+First, Configurations B and B$'$ demonstrate that switching from dynamic to static per-tensor quantization fails to prevent collapse (9.32\% under 100-image single-class calibration; 11.28\% under 512-image balanced calibration).
 Second, Configuration C demonstrates that applying per-channel scaling exclusively to depthwise convolutional layers immediately rescues the network, restoring accuracy from 10.42\% to 93.46\%.
-Third, Configuration D confirms the converse hypothesis: applying per-channel quantization to all pointwise convolutions while retaining per-tensor quantization on depthwise layers results in complete collapse (8.33\%).
-Fourth, Configuration F disproves the common assumption that non-linear Sigmoid operations inside Squeeze-and-Excitation blocks cause the failure, as preserving SE blocks in full FP32 precision yields an unacceptable accuracy of only 12.44\%.
-Finally, Configuration E demonstrates that full static per-channel Quantize-Dequantize calibration across all convolutional layers delivers optimal recovery, achieving \textbf{94.56\%} top-1 accuracy on the sterile test split.
+Third, Configuration D confirms the converse: applying per-channel quantization to all pointwise convolutions while retaining per-tensor quantization on depthwise layers results in complete collapse (8.33\%).
+Fourth, Configuration F disproves the assumption that non-linear Sigmoid operations inside Squeeze-and-Excitation blocks cause the failure, as preserving SE blocks in full FP32 precision yields only 12.44\%.
+Fifth, Configuration G shows that leaving depthwise layers in FP32 recovers 97.16\%, indicating that the residual gap between 94.56\% (E) / 90.22\% (E$'$) and FP32 arises from 8-bit discretization of depthwise weights and activations rather than an insurmountable architectural limit.
 
 \section{Mitigation via Static Per-Channel QDQ Calibration}
 
 \subsection{Static Calibration Protocol}
-Having identified cross-channel weight variance as the root cause of collapse, we evaluate static per-channel Quantize-Dequantize calibration to quantify recovery in this domain. Under per-channel quantization, an independent scaling factor $S_{l,c}$ is computed for each individual output channel $c \in [1, C_{\text{out}}]$:
+Having identified cross-channel weight variance as the primary factor in collapse, we evaluate static per-channel Quantize-Dequantize calibration to quantify recovery in this domain. Under per-channel quantization, an independent scaling factor $S_{l,c}$ is computed for each individual output channel $c \in [1, C_{\text{out}}]$:
 \begin{equation}
 S_{l,c} = \frac{\max_{i} |W_{l,c,i}|}{127}
 \end{equation}
 Because each channel possesses its own scaling parameter, channels with minute weight magnitudes are scaled independently according to their own dynamic range, preventing discretization into coarse bins and preserving high fidelity across all filter banks.
 
-To calibrate activation tensors, which cannot be scaled per-channel due to matrix multiplication alignment constraints, we implement static MinMax histogram profiling. A calibration sub-sample of 512 images drawn from the sterile training split is passed through the network. The upper and lower saturation thresholds $[\alpha_l, \beta_l]$ for each activation tensor are computed by tracking maximum and minimum activation values across the calibration passes:
+To calibrate activation tensors, which cannot be scaled per-channel due to matrix multiplication alignment constraints, we evaluate static MinMax activation range calibration on the sterile training split across three configurations: (i) a 100-image class-ordered subset (Coccidiosis only, matching \cite{almumtaz2026icaides}), (ii) a 256-image class-ordered subset (and 100-image 25/class balanced subset for pruned models in Table~\ref{tab:pruning}), and (iii) a controlled 512-image class-balanced subset (128 images per class). The upper and lower saturation thresholds $[\alpha_l, \beta_l]$ for each activation tensor are computed by tracking maximum and minimum activation values across the calibration passes:
 \begin{equation}
 S_{\text{act},l} = \frac{\beta_l - \alpha_l}{255}, \quad Z_{\text{act},l} = \text{round}\left( \frac{-\alpha_l}{S_{\text{act},l}} \right) - 128
 \end{equation}
@@ -243,17 +249,17 @@ S_{\text{act},l} = \frac{\beta_l - \alpha_l}{255}, \quad Z_{\text{act},l} = \tex
 By embedding static QuantizeLinear and DequantizeLinear operator pairs directly into the ONNX computational graph, activations are calibrated offline. This eliminates the runtime overhead of calculating dynamic tensor statistics during edge inference.
 
 \subsection{Statistical Significance and Recovery Verification}
-As demonstrated in Fig.~\ref{fig:confusion_eb0}(b), static per-channel QDQ calibration completely resolves mode collapse, elevating diagnostic accuracy from 10.42\% to 94.56\% (1,634 out of 1,728 correct predictions). The calibrated model achieves robust per-class sensitivity across all four categories: 96.03\% on Coccidiosis (508/529), 94.84\% on Healthy (478/504), 93.32\% on Salmonella (517/554), and 92.91\% on Newcastle Disease (131/141).
+As demonstrated in Fig.~\ref{fig:confusion_eb0}(b), static per-channel QDQ calibration resolves mode collapse across both calibration regimes. Under 512-image balanced calibration, EfficientNet-B0 achieves 90.22\% top-1 accuracy (1,559/1,728; Coccidiosis 87.71\%, Healthy 90.48\%, Salmonella 94.04\%, NCD 83.69\%), while per-tensor scaling remains collapsed at 11.28\%. Under the 100-image single-class calibration used in our preliminary ablation, static per-channel QDQ reaches 94.56\% (1,634/1,728; Coccidiosis 96.03\%, Healthy 94.84\%, Salmonella 93.32\%, NCD 92.91\%), illustrating that MinMax activation thresholds are sensitive to calibration sample composition. On MobileNetV2 and ShuffleNetV2, 512-image balanced static per-channel QDQ achieves 97.69\% top-1 accuracy on both architectures (95.04\% and 95.74\% NCD recall, respectively), closely matching the 256-image class-ordered calibration in Table~\ref{tab:pruning} (97.74\% and 97.57\%).
 
 To evaluate whether the performance difference between naive dynamic INT8 and static per-channel QDQ calibration is statistically significant, we performed paired McNemar tests (with Edwards continuity correction) on the sterile test split ($n=1,728$). Dynamic INT8 correctly classified only 180 samples (12 Coccidiosis, 24 Healthy, 141 Newcastle Disease, and 3 Salmonella), whereas static QDQ correctly classified 1,634 samples. The discordant cell counts are $b = 14$ (samples correctly classified by dynamic INT8 but missed by static QDQ) and $c = 1,468$ (samples misclassified by dynamic INT8 but correctly resolved by static QDQ). Applying the continuity-corrected McNemar test statistic:
 \begin{equation}
 \chi^2 = \frac{(|b - c| - 1)^2}{b + c} = \frac{(|14 - 1468| - 1)^2}{14 + 1468} = 1424.57
 \end{equation}
-yielding $p < 10^{-15}$, confirming that the recovery achieved by static per-channel QDQ calibration is highly statistically significant. Comparing EfficientNet-B0 static QDQ against its FP32 baseline (1,703 correct predictions, discordant counts $b = 75, c = 7$) yields $\chi^2 = 54.74$ ($p = 1.37 \times 10^{-13}$), indicating a statistically significant performance penalty of $\approx 4$\,pp (from 98.55\% down to 94.56\%). While static per-channel scaling prevents catastrophic collapse, this residual degradation represents an architectural limitation of compound-scaled depthwise blocks under uniform 8-bit quantization.
+yielding $p < 10^{-15}$, confirming that the recovery achieved by static per-channel QDQ calibration is highly statistically significant. Comparing EfficientNet-B0 static QDQ against its evaluated ONNX FP32 baseline (1,702 correct predictions, discordant counts $b = 75, c = 7$) yields $\chi^2 = 54.74$ ($p = 1.37 \times 10^{-13}$), indicating a statistically significant performance penalty of $\approx 3.94$\,pp (from 98.50\% down to 94.56\%). Note that the PyTorch FP32 checkpoint in Table~\ref{tab:baseline} scores 98.55\% (1,703/1,728), whereas the exported ONNX FP32 model evaluated in the McNemar test scores 98.50\% (1,702/1,728), differing by one sample. (MobileNetV2 and ShuffleNetV2 McNemar tests below compare against their PyTorch FP32 baselines of 1,692 and 1,688 correct predictions, respectively.) While static per-channel scaling prevents catastrophic collapse, this residual degradation represents a quantization-sensitivity gap in compound-scaled depthwise blocks under uniform 8-bit MinMax quantization (note that leaving depthwise layers in FP32 reaches 97.16\% in Table~\ref{tab:ablation}).
 
-Critically, on MobileNetV2 and ShuffleNetV2, static per-channel QDQ maintains diagnostic parity with unquantized FP32. On MobileNetV2 (1,692 vs. 1,689 correct predictions, $\Delta = 3$ samples), discordant counts are $b=6, c=3$, yielding an Edwards continuity-corrected McNemar statistic of $\chi^2 = \frac{(|6-3|-1)^2}{6+3} = \frac{4}{9} = 0.4444$ ($p = 0.5050$). The paired accuracy difference is $+0.17\%$ [95\% CI: $-0.17\%, +0.51\%$], falling well within an equivalence margin of $\delta = \pm 1.0$\,pp. On ShuffleNetV2 (1,688 vs. 1,686 correct predictions), discordant counts are $b=3, c=1$, yielding $\chi^2 = 0.2500$ ($p = 0.6171$) and a paired difference of $+0.12\%$ [95\% CI: $-0.11\%, +0.34\%$], also within $\pm 1.0$\,pp. While non-significance does not formally prove mathematical identity, these bounded intervals confirm practical equivalence on overall diagnostic accuracy.
+Critically, on MobileNetV2 and ShuffleNetV2, static per-channel QDQ (under 256-image class-ordered calibration in Table~\ref{tab:pruning}) maintains diagnostic parity with unquantized FP32. On MobileNetV2 (1,692 vs. 1,689 correct predictions, $\Delta = 3$ samples), discordant counts are $b=6, c=3$, yielding an Edwards continuity-corrected McNemar statistic of $\chi^2 = \frac{(|6-3|-1)^2}{6+3} = \frac{4}{9} = 0.4444$ ($p = 0.5050$). The paired accuracy difference is $+0.17\%$ [95\% CI: $-0.17\%, +0.51\%$], falling well within an equivalence margin of $\delta = \pm 1.0$\,pp. On ShuffleNetV2 (1,688 vs. 1,686 correct predictions), discordant counts are $b=3, c=1$, yielding $\chi^2 = 0.2500$ ($p = 0.6171$) and a paired difference of $+0.12\%$ [95\% CI: $-0.11\%, +0.34\%$], also within $\pm 1.0$\,pp. While non-significance does not formally prove mathematical identity, these bounded intervals confirm practical equivalence on overall diagnostic accuracy.
 
-For Newcastle Disease sensitivity ($n=141$), however, statistical equivalence cannot be formally demonstrated due to the bounded sample size of the minority cohort. Both FP32 and Static QDQ correctly identify 133 of 141 NCD samples (94.33\% recall), with identical Wilson 95\% confidence intervals of [89.20\%, 97.10\%]. Because the lower confidence bound extends to 89.20\%, an absolute clinical guarantee of $\ge 90\%$ sensitivity cannot be asserted with certainty, requiring transparent reporting in epidemiological field deployments.
+For Newcastle Disease sensitivity ($n=141$), however, statistical equivalence cannot be formally demonstrated due to the bounded sample size of the minority cohort. On MobileNetV2, both FP32 and Static QDQ correctly identify 133 of 141 NCD samples (94.33\% recall), with identical Wilson 95\% confidence intervals of [89.20\%, 97.10\%] (whereas ShuffleNetV2 achieves 135/141 in FP32 vs.\ 133/141 in Static QDQ, and EfficientNet-B0 achieves 135/141 vs.\ 131/141). Because the lower confidence bound extends to 89.20\%, an absolute clinical guarantee of $\ge 90\%$ sensitivity cannot be asserted with certainty, requiring transparent reporting in epidemiological field deployments.
 
 \section{Synergistic Compression: Structured Pruning Coupled with INT8 Quantization}
 
@@ -270,7 +276,7 @@ We applied DepGraph pruning across MobileNetV2 (at $s = 0.30$ and $s = 0.50$ cha
 
 \begin{table*}
 \centering
-\caption{Synergistic Structured Channel Pruning Coupled with INT8 Quantization Across Architectures ($n=1,728$)}
+\caption{Synergistic Structured Channel Pruning Coupled with INT8 Quantization Across Architectures ($n=1,728$; baseline static QDQ uses 256-image class-ordered calibration, pruned static QDQ uses 100-image balanced calibration)}
 \label{tab:pruning}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccccccc}
@@ -279,11 +285,11 @@ We applied DepGraph pruning across MobileNetV2 (at $s = 0.30$ and $s = 0.50$ cha
 \midrule
 MobileNetV2 Baseline FP32 & 2,228,996 (100.0\%) & 8.48 MB & 97.92\% & 98.02\% & 98.49\% & 98.19\% & 94.33\% [89.20\%, 97.10\%] & 1.00$\times$ \\
 MobileNetV2 Baseline Static QDQ INT8 & 2,228,996 (100.0\%) & 2.48 MB & 97.74\% & 97.62\% & 98.49\% & 98.01\% & 94.33\% [89.20\%, 97.10\%] & 3.42$\times$ \\
-MobileNetV2 Pruned FP32 (s=0.30) & 1,110,790 (49.8\%) & 4.23 MB & 93.81\% & 97.42\% & 93.76\% & 95.31\% & 75.18\% [67.44\%, 81.58\%] & 2.00$\times$ \\
-MobileNetV2 Pruned s30 (Weighted + KD) FP32 & 1,110,790 (49.8\%) & 4.23 MB & 96.01\% & 97.62\% & 96.03\% & 96.93\% & 86.52\% [79.91\%, 91.20\%] & 2.00$\times$ \\
-MobileNetV2 Pruned s30 (Weighted + KD) Static QDQ & 1,110,790 (49.8\%) & 1.35 MB & 95.49\% & 96.83\% & 97.16\% & 96.03\% & 82.27\% [75.14\%, 87.69\%] & 6.28$\times$ \\
-MobileNetV2 Pruned INT8 Dynamic (s=0.30, Unweighted) & 1,110,790 (49.8\%) & 1.23 MB & 91.09\% & 97.22\% & 93.38\% & 90.79\% & 61.70\% [53.47\%, 69.31\%] & 6.89$\times$ \\
-MobileNetV2 Pruned s30 Static QDQ (Unweighted) & 1,110,790 (49.8\%) & 1.35 MB & 90.74\% & 95.44\% & 96.79\% & 90.07\% & 53.90\% [45.65\%, 61.94\%] & 6.28$\times$ \\
+MobileNetV2 Pruned FP32 (s=0.30, 12 ep.) & 1,110,790 (49.8\%) & 4.23 MB & 93.81\% & 97.42\% & 93.76\% & 95.31\% & 75.18\% [67.44\%, 81.58\%] & 2.00$\times$ \\
+MobileNetV2 Pruned s30 (Weighted + KD, 30 ep.) FP32 & 1,110,790 (49.8\%) & 4.23 MB & 96.01\% & 97.62\% & 96.03\% & 96.93\% & 86.52\% [79.91\%, 91.20\%] & 2.00$\times$ \\
+MobileNetV2 Pruned s30 (Weighted + KD, 30 ep.) Static QDQ & 1,110,790 (49.8\%) & 1.35 MB & 95.49\% & 96.83\% & 97.16\% & 96.03\% & 82.27\% [75.14\%, 87.69\%] & 6.28$\times$ \\
+MobileNetV2 Pruned INT8 Dynamic (s=0.30, 12 ep.) & 1,110,790 (49.8\%) & 1.23 MB & 91.09\% & 97.22\% & 93.38\% & 90.79\% & 61.70\% [53.47\%, 69.31\%] & 6.89$\times$ \\
+MobileNetV2 Pruned s30 Static QDQ (Unweighted, 12 ep.) & 1,110,790 (49.8\%) & 1.35 MB & 90.74\% & 95.44\% & 96.79\% & 90.07\% & 53.90\% [45.65\%, 61.94\%] & 6.28$\times$ \\
 MobileNetV2 Pruned FP32 (s=0.50) & 583,332 (26.2\%) & 2.23 MB & 90.05\% & 94.64\% & 95.84\% & 89.89\% & 52.48\% [44.28\%, 60.55\%] & 3.80$\times$ \\
 MobileNetV2 Pruned INT8 Dynamic (s=0.50) & 583,332 (26.2\%) & 0.72 MB & 85.47\% & 91.07\% & 96.98\% & 83.21\% & 31.21\% [24.14\%, 39.27\%] & 11.78$\times$ \\
 \midrule
@@ -302,131 +308,134 @@ ShuffleNetV2 Pruned ($s=0.3$) & \multicolumn{8}{c}{\textit{Pruning Infeasible: C
 \end{table*}
 
 \subsection{Continuous Minority Pathogen Degradation Across Sparsity Sweep}
-Table~\ref{tab:pruning} summarizes the results of coupling structured channel pruning with integer quantization. In agricultural epidemiology, evaluation cannot rely solely on aggregate top-1 accuracy. To rigorously characterize the boundary where model compression begins to compromise clinical viability, we conducted an exhaustive channel sparsity sweep on MobileNetV2 across $s \in \{0.0, 0.20, 0.30, 0.40, 0.50, 0.60\}$, evaluating both unquantized FP32 checkpoints and their dynamically quantized INT8 counterparts.
+Table~\ref{tab:pruning} summarizes the results of coupling structured channel pruning with integer quantization. In agricultural epidemiology, evaluation cannot rely solely on aggregate top-1 accuracy. To rigorously characterize the boundary where model compression begins to compromise clinical viability, we conducted a systematic channel sparsity sweep on MobileNetV2 across $s \in \{0.0, 0.20, 0.30, 0.40, 0.50, 0.60\}$, evaluating both unquantized FP32 checkpoints and their dynamically quantized INT8 counterparts.
 
 Fig.~\ref{fig:sparsity_sweep} details the resulting trajectories. While overall top-1 accuracy exhibits moderate, graceful degradation (dropping from 97.92\% at $s=0.0$ down to 95.78\% at $s=0.20$, 93.81\% at $s=0.30$, 90.68\% at $s=0.40$, 90.05\% at $s=0.50$, and 86.57\% at $s=0.60$), sensitivity for the lethal minority pathogen (\textit{Newcastle Disease}, $n=141$, 8.16\% test prevalence) undergoes a precipitous and continuous collapse. Specifically, FP32 NCD recall declines smoothly from 94.33\% to 85.82\%, 75.18\%, 55.32\%, 52.48\%, and finally 32.62\% at $s=0.60$. When coupled with dynamic INT8 quantization, minority sensitivity degrades even more severely, dropping to 71.63\% ($s=0.20$), 61.70\% ($s=0.30$), 51.77\% ($s=0.40$), and 31.21\% [95\% CI: 24.14\%, 39.27\%] at $s=0.50$.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.60\linewidth]{figures/sparsity_sweep_degradation.png}
-\caption{Continuous degradation trajectories across structured channel sparsity $s \in [0.0, 0.60]$ on MobileNetV2: (a) overall top-1 diagnostic accuracy degrades moderately, whereas (b) lethal minority sensitivity (Newcastle Disease, $n=141$) suffers severe, continuous erosion below the clinical safety threshold.}
+\includegraphics[width=0.98\linewidth]{figures/sparsity_sweep_degradation.png}
+\caption{Continuous degradation trajectories across structured channel sparsity $s \in [0.0, 0.60]$ on MobileNetV2: (a) overall top-1 diagnostic accuracy degrades moderately, whereas (b) lethal minority sensitivity (Newcastle Disease, $n=141$) suffers severe, continuous erosion below a 90\% target recall benchmark.}
 \label{fig:sparsity_sweep}
 \end{figure}
 
-This finding highlights a vital bio-computational failure mode: \textit{unweighted magnitude channel pruning silently starves the lethal minority class}. Our diagnostic measurements reveal the dual mechanism of this degradation:
-First, evaluating the sub-network immediately after DepGraph L1-norm magnitude pruning ($s=0.30$) prior to fine-tuning demonstrates that physical channel removal severs critical cross-channel pathways, immediately collapsing overall accuracy to 30.03\% and reducing Newcastle Disease recall to 0.00\% (0/141 correct, while predicting Healthy in 97.42\% of cases). 
-Second, during subsequent fine-tuning, standard unweighted cross-entropy gradients are overwhelmingly dominated by the majority classes (Coccidiosis, Salmonella, and Healthy poultry, which collectively constitute 91.84\% of observations). The optimizer readily allocates the remaining parameter capacity to majority patterns while leaving minority lesion detectors under-represented, recovering NCD recall to only 75.18\% in FP32 and 61.70\% under dynamic INT8. Consequently, while compressed models such as MobileNetV2-$s30$-INT8 report an appealing 91.09\% overall accuracy and 1.23\,MB footprint, they miss 38.30\% of lethal Newcastle Disease infections, violating essential biosecurity standards for early outbreak containment.
+This finding highlights an important failure mode: \textit{unweighted magnitude channel pruning silently starves the lethal minority class}. Our diagnostic measurements reveal the dual mechanism of this degradation:
+First, evaluating the sub-network immediately after DepGraph L1-norm magnitude pruning ($s=0.30$) prior to fine-tuning demonstrates that physical channel removal severs critical cross-channel pathways, immediately collapsing overall accuracy to 30.03\% and reducing Newcastle Disease recall to 0.00\% (0/141 correct). 
+Second, during short 12-epoch fine-tuning, standard unweighted cross-entropy gradients are dominated by the majority classes (Coccidiosis, Salmonella, and Healthy poultry, which collectively constitute 91.84\% of observations), recovering NCD recall to only 75.18\% in FP32 and 61.70\% under dynamic INT8. Consequently, while compressed models such as MobileNetV2-$s30$-INT8 report an appealing 91.09\% overall accuracy and 1.23\,MB footprint, they miss 38.30\% of lethal Newcastle Disease infections, compromising early outbreak screening reliability.
 
-To decouple fine-tuning duration from loss formulation, we conducted controlled 30-epoch ablations across multiple random seeds comparing: (i) unweighted cross-entropy, (ii) class-weighted cross-entropy ($w_{\text{NCD}} = 3.05$), and (iii) class-weighted cross-entropy with FP32 teacher distillation ($T=3.0, \alpha=0.5$). Across identical 30-epoch schedules, unweighted fine-tuning achieves $95.69 \pm 0.55\%$ accuracy but plateaus at only $86.88 \pm 1.06\%$ NCD recall (122.5/141 correct). Incorporating inverse-frequency class weights directly elevates NCD sensitivity to $91.49 \pm 1.42\%$ (129.0/141, reaching 92.91\% on seed 42) with $95.72 \pm 0.17\%$ overall accuracy. Coupling class-weighting with teacher distillation optimizes representational transfer, delivering $96.00 \pm 0.18\%$ top-1 accuracy ($88.65 \pm 1.42\%$ NCD recall; Table~\ref{tab:pruning}). These controlled evaluations prove that minority degradation is structural rather than an artifact of training epochs: parameter reduction starves minority representations under uniform loss, whereas class-weighted gradients actively protect critical pathogen channels.
+To decouple fine-tuning duration from loss formulation, we conducted controlled 30-epoch ablations across two random seeds ($n=2$) comparing: (i) unweighted cross-entropy, (ii) class-weighted cross-entropy ($w_{\text{NCD}} = 3.05$), and (iii) class-weighted cross-entropy with FP32 teacher distillation ($T=3.0, \alpha=0.5$). Across identical 30-epoch schedules in FP32, unweighted fine-tuning achieves $95.69 \pm 0.55\%$ accuracy and $86.88 \pm 1.06\%$ NCD recall (122.5/141 correct), indicating that extending fine-tuning from 12 to 30 epochs already recovers substantial sensitivity. Incorporating inverse-frequency class weights further elevates NCD sensitivity to $91.49 \pm 1.42\%$ (129.0/141, reaching 92.91\% on seed 42) with $95.72 \pm 0.17\%$ overall accuracy. Coupling class-weighting with teacher distillation achieves the highest overall top-1 accuracy ($96.00 \pm 0.18\%$) while maintaining $88.65 \pm 1.42\%$ NCD recall (the single-seed 30-epoch checkpoint evaluated in Table~\ref{tab:pruning} achieves 96.01\% accuracy and 86.52\% NCD recall). These controlled evaluations show that both extended fine-tuning and class-weighted gradients contribute to minority-class recovery, though 30-epoch unweighted and weighted-only checkpoints were evaluated in FP32 only and remain unverified under static QDQ.
 
-For compound depthwise architectures like EfficientNet-B0, channel pruning proves even more hazardous. At 30\% channel pruning, uncompressed FP32 accuracy drops to 93.69\% (7.67\,MB). When naively quantized with dynamic INT8, the pruned network collapses to 33.28\%. Applying static per-channel QDQ calibration recovers accuracy to 63.72\% (2.62\,MB), but NCD recall reaches only 37.59\% [30.02\%, 45.81\%], confirming that compound depthwise scaling cannot withstand aggressive channel removal without class-weighted retraining.
+For compound depthwise architectures like EfficientNet-B0, channel pruning proves even more hazardous. At 30\% channel pruning, uncompressed FP32 accuracy drops to 93.69\% (7.67\,MB). When naively quantized with dynamic INT8, the pruned network collapses to 33.28\%. Applying static per-channel QDQ calibration yields 63.72\% under class-ordered calibration (2.62\,MB; NCD recall 37.59\% [30.02\%, 45.81\%]) and 44.10\% under 512-image balanced calibration (NCD recall 13.48\%, with depthwise $\max/\min = 773.17\times$ and mean per-tensor SQNR 28.48\,dB), confirming that compound depthwise scaling suffers severe quantization degradation after 12-epoch unweighted pruning.
 
 Finally, Table~\ref{tab:pruning} confirms an essential structural boundary for ShuffleNetV2. Because ShuffleNetV2 enforces symmetric channel splitting before residual concatenation and channel shuffling, applying independent DepGraph channel reduction violates internal topological branch symmetry, rendering channel pruning infeasible without specialized non-uniform structural reparameterization.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.60\linewidth]{figures/pareto_frontier_jcse.png}
+\includegraphics[width=0.98\linewidth]{figures/pareto_frontier_jcse.png}
 \caption{Edge deployment Pareto frontiers on Raspberry Pi 5 under 4 threads: (a) Overall Top-1 Accuracy versus Hardware Execution Latency, and (b) Newcastle Disease Sensitivity (Minority Lethal Recall) versus Execution Latency. The shaded region marks sub-optimal sensitivity ($< 90\%$ point-estimate NCD recall), where aggressive pruning under-reports lethal outbreaks.}
 \label{fig:pareto}
 \end{figure}
 
-To thoroughly evaluate the upper bound of synergistic compression, we compiled both the unweighted and class-weighted distilled MobileNetV2 $s=0.30$ checkpoints under static per-channel QDQ (Table~\ref{tab:pruning}). For the unweighted pruned model, static QDQ yields 145.4 FPS (6.88\,ms) and a 1.35\,MB footprint, but top-1 accuracy drops to 90.74\% and NCD recall collapses to 53.90\% [95\% CI: 45.65\%, 61.94\%]. Applying static QDQ to the class-weighted distilled checkpoint recovers overall accuracy to 95.49\% and NCD recall to 82.27\% [95\% CI: 75.14\%, 87.69\%] (116/141 correct, matching the exact test count achieved by pruned EfficientNet-B0 $s=0.30$ FP32 through numerical coincidence). While class-weighted distillation significantly cushions quantization loss, the pruned INT8 model still misses 17.73\% of lethal cases.
+To thoroughly evaluate the upper bound of synergistic compression, we compiled both the unweighted and class-weighted distilled MobileNetV2 $s=0.30$ checkpoints under static per-channel QDQ (Table~\ref{tab:pruning}). For the unweighted pruned model, static QDQ (100-image balanced calibration) yields 133.8 FPS (7.47\,ms) and a 1.35\,MB footprint, but top-1 accuracy drops to 90.74\% and NCD recall collapses to 53.90\% [95\% CI: 45.65\%, 61.94\%]. Applying static QDQ (100-image balanced calibration) to the 30-epoch class-weighted distilled checkpoint recovers overall accuracy to 95.49\% and NCD recall to 82.27\% [95\% CI: 75.14\%, 87.69\%] (116/141 correct, matching the exact test count achieved by pruned EfficientNet-B0 $s=0.30$ FP32 through numerical coincidence; note that applying `quant\_pre\_process` + 512-balanced calibration to the unweighted 12-epoch pruned checkpoint collapsed to 30.61\%). While class-weighted distillation significantly cushions quantization loss, the pruned INT8 model still misses 17.73\% of lethal cases.
 
-Fig.~\ref{fig:pareto} illustrates the multi-objective Pareto trade-off frontiers. While pruned s30 static INT8 is marginally faster (6.88\,ms vs. 7.59\,ms for MobileNetV2 static), \textbf{ShuffleNetV2 Baseline Static QDQ} (6.29\,ms, 159.1 FPS, 97.57\% accuracy, 94.33\% NCD recall [89.20\%, 97.10\%]) strictly dominates all pruned variants in latency, accuracy, and clinical sensitivity simultaneously. Furthermore, \textbf{MobileNetV2 Baseline Static QDQ} (7.59\,ms, 131.8 FPS, 97.74\% accuracy, 94.33\% NCD recall) offers a vastly superior safety profile without requiring multi-stage distillation. These findings show that for depthwise architectures under this L1-pruning recipe on Cortex-A76 hardware, unpruned static QDQ represents the most effective operational strategy, whereas structured channel pruning should be reserved for memory-critical scenarios where sub-1.5\,MB storage is strictly mandated.
+Fig.~\ref{fig:pareto} illustrates the multi-objective Pareto trade-off frontiers under ONNX Runtime on ARM Cortex-A76 (\texttt{performance} governor, 200 runs). Under static QDQ, pruning MobileNetV2 ($s=0.30$) provides no speedup: 1T latency is slower than unpruned static QDQ (12.38 vs.\ 11.98\,ms) and 4T P50 is also slower (6.49 vs.\ 5.99\,ms), while 4T mean latency (7.47 vs.\ 7.66\,ms, $\text{std}=3.71$\,ms) lies well within threadpool variance, alongside lower NCD recall (82.27\% vs.\ 94.33\%). Across architectures, \textbf{ShuffleNetV2 Baseline Static QDQ} (6.56\,ms mean, 4.56\,ms P50, 152.4 FPS, 97.69\% balanced / 97.57\% class-ordered accuracy, 95.74\% / 94.33\% NCD recall) dominates all tested MobileNetV2 and EfficientNet-B0 pruned variants in latency, accuracy, and clinical sensitivity simultaneously. Furthermore, \textbf{MobileNetV2 Baseline Static QDQ} (7.66\,ms mean, 5.99\,ms P50, 130.6 FPS, 97.69\% / 97.74\% accuracy, 95.04\% / 94.33\% NCD recall) offers a substantially stronger safety profile without requiring multi-stage distillation. These findings show that for depthwise architectures under this L1-pruning recipe on ORT/Cortex-A76 hardware, unpruned static QDQ represents an effective operational strategy, whereas structured channel pruning should be reserved for memory-critical scenarios where sub-1.5\,MB storage is strictly mandated (note that $s=0.50$ was not benchmarked under static QDQ, and the sparsity sweep above used dynamic INT8).
 
 \section{Physical Edge Hardware Profiling on Raspberry Pi 5}
 
 \subsection{Experimental Edge Platform Setup}
-To evaluate real-world embedded performance, all baseline, pruned, and quantized models were deployed and physically evaluated on a Raspberry Pi 5 Model B (Rev 1.0) embedded computer. The hardware architecture features a Broadcom BCM2712 application processor containing a quad-core 64-bit ARM Cortex-A76 CPU operating at a fixed 2.4\,GHz clock frequency, backed by 512\,KB L2 cache per core, 2\,MB shared L3 cache, and 8\,GB of LPDDR4X-4267 SDRAM. The system ran 64-bit Debian GNU/Linux 13 (trixie) with Linux kernel 6.18.34+rpt-rpi-2712.
+To evaluate real-world embedded performance, all baseline, pruned, and quantized models were deployed and physically evaluated on a Raspberry Pi 5 Model B (Rev 1.0) embedded computer. The hardware architecture features a Broadcom BCM2712 application processor containing a quad-core 64-bit ARM Cortex-A76 CPU locked to 2.4\,GHz via the Linux \texttt{performance} CPU frequency governor, backed by 512\,KB L2 cache per core, 2\,MB shared L3 cache, and 8\,GB of LPDDR4X-4267 SDRAM. The system ran 64-bit Debian GNU/Linux 13 (trixie) with Linux kernel 6.18.34+rpt-rpi-2712.
 
-Benchmarking was executed using the official ONNX Runtime 1.29.0 engine compiled with 64-bit ARM NEON vector SIMD extensions under the \texttt{CPUExecutionProvider}. To prevent process interference and measure true hardware latency, each model evaluation executed 15 warm-up cycles followed by 100 timed inference iterations using real camera-captured input tensors ($1 \times 3 \times 224 \times 224$, FP32). Thermal stability was verified via \texttt{vcgencmd measure\_temp} ($< 54^\circ$C throughout benchmarking) with no thermal throttling observed (\texttt{get\_throttled = 0x0}).
+Benchmarking was executed using the official ONNX Runtime 1.29.0 engine compiled with 64-bit ARM NEON vector SIMD extensions under the \texttt{CPUExecutionProvider}. To prevent process interference and measure true hardware latency, each model evaluation executed 20 warm-up cycles followed by 200 timed inference iterations using synthetic $1 \times 3 \times 224 \times 224$ FP32 input tensors (single-session model-only timing). Thermal stability was verified via \texttt{vcgencmd measure\_temp} (starting at $40.0^\circ$C) with no thermal throttling observed (\texttt{get\_throttled = 0x0}).
 
 \begin{table*}
 \centering
-\caption{Physical Embedded Hardware Profiling on Raspberry Pi 5 (Quad-Core ARM Cortex-A76 @ 2.4\,GHz, 100 Timed Runs)}
+\caption{Physical Embedded Hardware Profiling on Raspberry Pi 5 (Quad-Core ARM Cortex-A76 @ 2.4\,GHz, \texttt{performance} Governor, 200 Timed Runs; minor 0.03--0.04\,MB size differences vs.\ Table~\ref{tab:pruning} reflect MiB vs.\ decimal MB)}
 \label{tab:hardware_full}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccccccc}
 \toprule
 \textbf{Model Configuration} & \textbf{Disk Size} & \textbf{1T Mean $\pm$ Std} & \textbf{1T FPS} & \textbf{4T Mean $\pm$ Std} & \textbf{4T P50} & \textbf{4T P95} & \textbf{4T FPS} & \textbf{Peak RSS} \\
 \midrule
-MobileNetV2 Baseline FP32 & 8.48 MB & 33.00 $\pm$ 0.21 ms & 30.3 & 20.23 $\pm$ 11.15 ms & 15.71 ms & 26.58 ms & 49.4 & 85.64 MB \\
-MobileNetV2 Baseline Dynamic INT8 & 2.30 MB & 43.67 $\pm$ 0.17 ms & 22.9 & 49.95 $\pm$ 12.87 ms & 41.12 ms & 73.15 ms & 20.0 & 88.80 MB \\
-MobileNetV2 Baseline Static QDQ & 2.48 MB & 11.99 $\pm$ 0.04 ms & 83.4 & 7.59 $\pm$ 1.79 ms & 6.60 ms & 9.58 ms & 131.8 & 79.52 MB \\
-MobileNetV2 Pruned s30 FP32 & 4.23 MB & 19.00 $\pm$ 0.18 ms & 52.6 & 11.32 $\pm$ 3.15 ms & 8.66 ms & 14.90 ms & 88.4 & 80.31 MB \\
-MobileNetV2 Pruned s30 INT8 Dynamic & 1.23 MB & 28.41 $\pm$ 0.11 ms & 35.2 & 34.62 $\pm$ 11.04 ms & 27.80 ms & 50.40 ms & 28.9 & 80.25 MB \\
-MobileNetV2 Pruned s30 Static QDQ & 1.35 MB & 12.65 $\pm$ 1.02 ms & 79.1 & 6.88 $\pm$ 1.88 ms & 5.22 ms & 9.00 ms & 145.4 & 75.95 MB \\
-MobileNetV2 Pruned s50 FP32 & 2.23 MB & 11.80 $\pm$ 0.10 ms & 84.7 & 8.13 $\pm$ 2.07 ms & 9.59 ms & 9.79 ms & 122.9 & 73.31 MB \\
-MobileNetV2 Pruned s50 INT8 Dynamic & 0.72 MB & 19.55 $\pm$ 0.25 ms & 51.1 & 23.40 $\pm$ 7.56 ms & 17.83 ms & 35.94 ms & 42.7 & 76.53 MB \\
+MobileNetV2 Baseline FP32 & 8.48 MB & 33.09 $\pm$ 0.11 ms & 30.2 & 18.07 $\pm$ 4.88 ms & 14.21 ms & 24.64 ms & 55.3 & 85.03 MB \\
+MobileNetV2 Baseline Dynamic INT8 & 2.30 MB & 43.28 $\pm$ 0.36 ms & 23.1 & 49.44 $\pm$ 12.55 ms & 41.58 ms & 73.63 ms & 20.2 & 91.36 MB \\
+MobileNetV2 Baseline Static QDQ & 2.48 MB & 11.98 $\pm$ 0.10 ms & 83.5 & 7.66 $\pm$ 2.33 ms & 5.99 ms & 9.56 ms & 130.6 & 79.09 MB \\
+MobileNetV2 Pruned s30 FP32 & 4.20 MB & 18.89 $\pm$ 0.14 ms & 52.9 & 11.87 $\pm$ 4.99 ms & 9.40 ms & 15.62 ms & 84.3 & 79.97 MB \\
+MobileNetV2 Pruned s30 INT8 Dynamic & 1.19 MB & 28.40 $\pm$ 0.27 ms & 35.2 & 27.80 $\pm$ 8.36 ms & 25.59 ms & 45.35 ms & 36.0 & 80.22 MB \\
+MobileNetV2 Pruned s30 Static QDQ & 1.35 MB & 12.38 $\pm$ 0.11 ms & 80.8 & 7.47 $\pm$ 3.71 ms & 6.49 ms & 10.11 ms & 133.8 & 74.44 MB \\
+MobileNetV2 Pruned s50 FP32 & 2.23 MB & 11.79 $\pm$ 0.10 ms & 84.8 & 7.06 $\pm$ 2.13 ms & 5.27 ms & 9.67 ms & 141.6 & 73.34 MB \\
+MobileNetV2 Pruned s50 INT8 Dynamic & 0.72 MB & 19.72 $\pm$ 0.16 ms & 50.7 & 18.72 $\pm$ 3.53 ms & 18.00 ms & 19.79 ms & 53.4 & 77.03 MB \\
 \midrule
-EfficientNet-B0 Baseline FP32 & 15.30 MB & 69.57 $\pm$ 0.22 ms & 14.4 & 40.19 $\pm$ 13.14 ms & 32.40 ms & 58.32 ms & 24.9 & 103.38 MB \\
-EfficientNet-B0 Baseline Dynamic INT8 & 4.16 MB & 76.05 $\pm$ 0.37 ms & 13.2 & 88.22 $\pm$ 22.63 ms & 81.14 ms & 123.97 ms & 11.3 & 94.52 MB \\
-EfficientNet-B0 Baseline Static QDQ & 4.67 MB & 24.68 $\pm$ 0.18 ms & 40.5 & 19.44 $\pm$ 8.05 ms & 14.91 ms & 26.44 ms & 51.5 & 88.48 MB \\
-EfficientNet-B0 Pruned s30 FP32 & 7.67 MB & 42.95 $\pm$ 0.18 ms & 23.3 & 25.99 $\pm$ 10.63 ms & 20.42 ms & 32.90 ms & 38.5 & 89.09 MB \\
-EfficientNet-B0 Pruned s30 Static QDQ & 2.62 MB & 22.49 $\pm$ 0.09 ms & 44.5 & 17.22 $\pm$ 6.36 ms & 12.29 ms & 26.96 ms & 58.1 & 82.36 MB \\
-EfficientNet-B0 Pruned s50 FP32 & 4.04 MB & 28.12 $\pm$ 0.09 ms & 35.6 & 16.72 $\pm$ 6.17 ms & 12.33 ms & 25.41 ms & 59.8 & 80.39 MB \\
+EfficientNet-B0 Baseline FP32 & 15.30 MB & 69.68 $\pm$ 0.26 ms & 14.3 & 40.45 $\pm$ 11.50 ms & 36.43 ms & 51.49 ms & 24.7 & 103.36 MB \\
+EfficientNet-B0 Baseline Dynamic INT8 & 4.16 MB & 76.52 $\pm$ 0.40 ms & 13.1 & 85.21 $\pm$ 21.32 ms & 76.99 ms & 120.83 ms & 11.7 & 96.02 MB \\
+EfficientNet-B0 Baseline Static QDQ & 4.67 MB & 24.68 $\pm$ 0.20 ms & 40.5 & 18.65 $\pm$ 6.18 ms & 13.52 ms & 26.52 ms & 53.6 & 88.47 MB \\
+EfficientNet-B0 Pruned s30 FP32 & 7.67 MB & 42.75 $\pm$ 0.16 ms & 23.4 & 26.04 $\pm$ 8.52 ms & 21.97 ms & 32.90 ms & 38.4 & 88.58 MB \\
+EfficientNet-B0 Pruned s30 Static QDQ & 2.62 MB & 22.57 $\pm$ 0.10 ms & 44.3 & 16.36 $\pm$ 5.43 ms & 12.04 ms & 24.05 ms & 61.1 & 83.33 MB \\
+EfficientNet-B0 Pruned s50 FP32 & 4.04 MB & 28.06 $\pm$ 0.12 ms & 35.6 & 16.28 $\pm$ 6.99 ms & 12.14 ms & 22.04 ms & 61.4 & 80.42 MB \\
 \midrule
-ShuffleNetV2 Baseline FP32 & 4.89 MB & 14.16 $\pm$ 0.10 ms & 70.6 & 8.35 $\pm$ 2.87 ms & 6.12 ms & 12.33 ms & 119.7 & 75.50 MB \\
-ShuffleNetV2 Baseline Dynamic INT8 & 1.47 MB & 13.44 $\pm$ 0.05 ms & 74.4 & 14.56 $\pm$ 5.10 ms & 11.59 ms & 24.77 ms & 68.7 & 75.31 MB \\
-ShuffleNetV2 Baseline Static QDQ & 1.56 MB & 7.95 $\pm$ 0.13 ms & 125.8 & 6.29 $\pm$ 2.24 ms & 4.62 ms & 9.42 ms & 159.1 & 74.30 MB \\
+ShuffleNetV2 Baseline FP32 & 4.89 MB & 14.15 $\pm$ 0.08 ms & 70.7 & 9.14 $\pm$ 4.47 ms & 6.09 ms & 12.38 ms & 109.3 & 75.48 MB \\
+ShuffleNetV2 Baseline Dynamic INT8 & 1.47 MB & 13.50 $\pm$ 0.08 ms & 74.1 & 13.34 $\pm$ 5.95 ms & 11.55 ms & 24.79 ms & 75.0 & 75.28 MB \\
+ShuffleNetV2 Baseline Static QDQ & 1.56 MB & 8.07 $\pm$ 0.10 ms & 123.8 & 6.56 $\pm$ 2.28 ms & 4.56 ms & 9.27 ms & 152.4 & 74.28 MB \\
 \bottomrule
 \end{tabular}%
 }
 \end{table*}
 
-\subsection{Hardware Profiling Analysis and Latency Discrepancy}Table~\ref{tab:hardware_full} presents empirical latency, throughput, and memory consumption metrics across single-threaded (1T) and quad-core multi-threaded (4T) execution on the Raspberry Pi 5. The physical measurements reveal critical insights:
+\subsection{Hardware Profiling Analysis and Latency Discrepancy}
+Table~\ref{tab:hardware_full} presents empirical latency, throughput, and memory consumption metrics across single-threaded (1T) and quad-core multi-threaded (4T) execution on the Raspberry Pi 5 (summarized visually in Fig.~\ref{fig:latency_fps} and Fig.~\ref{fig:thread_scaling}). The physical measurements reveal critical insights:
 
-First, single-threaded (1T) execution serves as the primary deterministic benchmark of algorithmic complexity, exhibiting low jitter with standard deviations consistently under 0.4\,ms across all architectures. Under quad-core execution (4T), operating system thread scheduling and ONNX Runtime threadpool synchronization introduce stochastic tail variance on sub-10\,ms workloads (P95 reaching 26--58\,ms), accounting for minor empirical median variations (such as MobileNetV2 $s=0.50$ P50 of 9.59\,ms vs. $s=0.30$ P50 of 8.66\,ms) despite strictly monotonic scaling under deterministic 1T execution (11.80\,ms vs. 19.00\,ms). Overall, structured channel pruning delivers physical acceleration on ARM hardware: MobileNetV2 at 50\% pruning achieves 4-thread mean latency of 8.13\,ms (122.9 FPS), delivering a 2.49$\times$ execution speedup over baseline FP32 (20.23\,ms, 49.4 FPS).
+First, single-threaded (1T) execution serves as the primary deterministic benchmark of algorithmic complexity, exhibiting low jitter with standard deviations consistently under 0.4\,ms across all architectures. Under quad-core execution (4T), operating system thread scheduling and ONNX Runtime threadpool synchronization introduce tail variance on sub-10\,ms workloads (P95 reaching 24--52\,ms across 200 timed runs), with all configurations exhibiting standard right-skewed latency distributions (e.g., MobileNetV2 $s=0.50$ FP32 mean 7.06\,ms vs.\ P50 5.27\,ms; baseline MobileNetV2 FP32 mean 18.07\,ms vs.\ P50 14.21\,ms). Across independent sessions, 4T mean latency also reflects scheduling-tail variability (e.g., 18.07\,ms mean / 14.21\,ms P50 here vs.\ 14.23\,ms mean / 14.03\,ms P50 under the \texttt{ondemand} governor in \cite{almumtaz2026icaides}), making 4T P50 and 1T mean the more stable cross-session indicators. (EfficientNet-B0 $s=0.50$ FP32 is included in Table~\ref{tab:hardware_full} solely as a latency reference and omitted from Table~\ref{tab:pruning} because its static QDQ accuracy already degraded sharply to 63.72\% / 44.10\% at $s=0.30$, despite 93.69\% FP32 accuracy.) Overall, structured channel pruning delivers physical acceleration on ARM hardware: MobileNetV2 at 50\% pruning achieves 4-thread mean latency of 7.06\,ms (5.27\,ms P50, 141.6 FPS), delivering a 2.56$\times$ mean speedup over baseline FP32 (18.07\,ms, 55.3 FPS; 2.81$\times$ at 1T).
 
-Second, dynamic INT8 quantization is consistently slower than unquantized FP32 on depthwise-separable topologies under ONNX Runtime 1.29 CPU EP. Baseline MobileNetV2 FP32 executes in 20.23\,ms under 4 threads, whereas dynamic INT8 requires 49.95\,ms (a 2.47$\times$ slowdown). Graph inspection reveals the structural root cause: in FP32, ONNX Runtime consolidates MobileNetV2 into 55 nodes, fusing convolution, batch normalization, and activations into 45 \texttt{FusedConv} kernels. Dynamic INT8 expands the graph into 357 disjoint nodes (52 \texttt{DynamicQuantizeLinear}, 52 \texttt{ConvInteger}, 52 \texttt{Cast}, 104 \texttt{Mul}, 62 \texttt{Add}, and 35 \texttt{Clip} operators). Runtime reduction passes and fragmented kernel dispatches introduce memory bottlenecks that eliminate the arithmetic speedup of integer execution.
+Second, under 4-thread execution, dynamic INT8 quantization is 1.46$\times$ to 2.74$\times$ slower than unquantized FP32 across all three baseline architectures under ONNX Runtime 1.29 CPU EP (ShuffleNetV2: 13.34 vs.\ 9.14\,ms; EfficientNet-B0: 85.21 vs.\ 40.45\,ms; MobileNetV2: 49.44 vs.\ 18.07\,ms). Under 1-thread execution, the penalty is smaller (1.10$\times$ on EfficientNet-B0 and 1.31$\times$ on MobileNetV2), and ShuffleNetV2 dynamic INT8 is slightly faster than FP32 (13.50 vs.\ 14.15\,ms). Notably, 4-thread dynamic INT8 is slower than 1-thread dynamic INT8 for baseline MobileNetV2 (49.44 vs.\ 43.28\,ms) and EfficientNet-B0 (85.21 vs.\ 76.52\,ms), indicating that threadpool synchronization overhead compounds execution graph fragmentation. Graph inspection of MobileNetV2 clarifies the structural cause across exported versus ORT-optimized (\texttt{ORT\_ENABLE\_ALL}) stages: in FP32, the 170 exported nodes consolidate into 56 optimized nodes (52 \texttt{Conv} operators); in dynamic INT8, the 487 exported nodes remain fragmented as 360 optimized nodes (52 \texttt{DynamicQuantizeLinear}, 52 \texttt{ConvInteger}, 52 \texttt{Cast}, 104 \texttt{Mul}, 62 \texttt{Add}, and 35 \texttt{Clip} operators). Runtime reduction passes and fragmented kernel dispatches introduce memory bottlenecks that eliminate the arithmetic speedup of integer execution.
 
-Third, static per-channel QDQ calibration eliminates this fragmentation. Because scale factors are precomputed offline, static INT8 operators fuse into native \texttt{QLinearConv} kernels without runtime reductions. Under 4-thread execution, static QDQ accelerates MobileNetV2 from 20.23\,ms to 7.59\,ms (131.8 FPS, a 2.67$\times$ speedup), ShuffleNetV2 from 8.35\,ms to 6.29\,ms (159.1 FPS, a 1.33$\times$ speedup), and EfficientNet-B0 from 40.19\,ms to 19.44\,ms (51.5 FPS, a 2.07$\times$ speedup). Multi-core speedup from 1 to 4 threads ranges from 1.26$\times$ (ShuffleNetV2 static) to 1.73$\times$ (EfficientNet-B0 FP32), achieving practical scaling across CPU cores.
+Third, static per-channel QDQ calibration mitigates this fragmentation. Because scale factors are precomputed offline, the 303 exported QDQ nodes in MobileNetV2 optimize to 209 nodes, fusing into 37 native \texttt{QLinearConv} kernels (alongside 15 \texttt{Conv}, 36 \texttt{QuantizeLinear}, 76 \texttt{DequantizeLinear}, 32 \texttt{Transpose}, and 10 \texttt{Add} nodes) without runtime dynamic reductions. Under 4-thread execution, static QDQ accelerates MobileNetV2 from 18.07\,ms to 7.66\,ms (5.99\,ms P50, 130.6 FPS, a 2.36$\times$ mean speedup), ShuffleNetV2 from 9.14\,ms to 6.56\,ms (4.56\,ms P50, 152.4 FPS, a 1.39$\times$ mean speedup), and EfficientNet-B0 from 40.45\,ms to 18.65\,ms (13.52\,ms P50, 53.6 FPS, a 2.17$\times$ mean speedup). Multi-core speedup from 1 to 4 threads ranges from 1.23$\times$ (ShuffleNetV2 static) to 1.83$\times$ (MobileNetV2 FP32, 33.09/18.07\,ms), yielding modest multi-core scaling for FP32 and static QDQ, whereas baseline MobileNetV2 and EfficientNet-B0 dynamic INT8 exhibit negative scaling ($<1\times$).
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.40\linewidth]{figures/rpi5_pruned_latency_fps.png}
+\includegraphics[width=0.96\linewidth]{figures/rpi5_pruned_latency_fps.png}
 \caption{Physical edge execution latency and throughput on Raspberry Pi 5 under 4 threads across model variants (dashed line: 30 FPS threshold).}
 \label{fig:latency_fps}
 \end{figure}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.40\linewidth]{figures/rpi5_thread_scaling_gate0.png}
+\includegraphics[width=0.96\linewidth]{figures/rpi5_thread_scaling_gate0.png}
 \caption{Multi-threaded execution latency scaling across 1 to 4 CPU cores on Raspberry Pi 5 ARM Cortex-A76.}
 \label{fig:thread_scaling}
 \end{figure}
 
-\subsection{Energy Footprint and Edge Operating Characteristics}
-Power profiling of the Raspberry Pi 5 during continuous inference under 4-thread execution showed an idle baseline of $P_{\text{idle}} = 2.70$\,W and an active inference draw of $P_{\text{active}} = 5.80$\,W ($\Delta P = 3.10$\,W). Because total system power is heavily dominated by idle dissipation, cold-boot duty cycling ($t_{\text{boot}} \approx 12.54$\,s, $E_{\text{boot}} \approx 72$\,J per full power-switch event) is viable only for infrequent surveillance schedules ($\ge 1$\,hour). Continuous off-grid battery autonomy is bounded primarily by idle power, and practical sub-watt edge duty cycling requires true native hardware sleep states with memory retention that are not currently exposed in mainline single-board Linux kernels.
+\subsection{Memory Footprint and Telemetry Limitations}
+Peak process RSS across all 17 configurations ranges from 73.34\,MB (MobileNetV2 $s=0.50$ FP32) to 103.36\,MB (EfficientNet-B0 FP32), with static QDQ reducing peak RSS by 6--15\,MB on MobileNetV2 and EfficientNet-B0 relative to FP32. On this Raspberry Pi 5 board, onboard current/power telemetry was unavailable (\texttt{vcgencmd} exposes die temperature and throttling flags only), so physical energy per inference was not directly measured and remains a hardware instrumentation limitation for future off-grid duty-cycle evaluation.
 
-\section{Discussion and Deployment Guidelines}The empirical findings established in this investigation provide concrete design principles for deploying deep vision models in edge precision livestock surveillance:
+\section{Discussion and Deployment Guidelines}
+The empirical findings established in this investigation provide concrete design principles for deploying deep vision models in edge precision livestock surveillance:
 
-First, practitioners must avoid deploying depthwise separable architectures using naive dynamic INT8 quantization. Dynamic per-tensor scaling exposes depthwise convolutional layers to extreme cross-channel dynamic range disparities ($\Delta_{w,l} \approx 14.8$), compressing effective bit-width to $B_{\text{eff}} \le 4.09$ bits and introducing spatial discretization noise that collapses multi-class representations into Newcastle Disease. Static per-channel QDQ calibration represents a necessary prerequisite to safeguard numerical stability.
+First, practitioners must avoid deploying depthwise separable architectures using naive dynamic INT8 quantization. Dynamic per-tensor scaling exposes batch-norm-folded depthwise convolutional layers to extreme cross-channel dynamic range disparities (median $P_{95}/P_5 = 28.59\times$, worst layer $75.64\times$), rounding 57 channels to zero ($B_{\text{eff}} = 0$ bits) and degrading mean depthwise SQNR to 27.97\,dB. Static per-channel QDQ calibration elevates depthwise SQNR to 44.42\,dB and mitigates collapse on unpruned models, though MinMax activation thresholds remain sensitive to calibration sample composition (94.56\% under 100-image single-class vs.\ 90.22\% under 512-image balanced calibration).
 
-Second, the interaction between integer quantization and runtime execution engines is critical. Under ONNX Runtime 1.29 on ARM Cortex-A76, dynamic INT8 incurs a 2.19$\times$ to 2.47$\times$ latency penalty due to execution graph fragmentation into 357 disjoint operators. Conversely, static per-channel QDQ fuses convolutions into native \texttt{QLinearConv} kernels, unlocking hardware acceleration across compact CNNs (7.59\,ms on MobileNetV2, 6.29\,ms on ShuffleNetV2, and 19.44\,ms on EfficientNet-B0).
+Second, the interaction between integer quantization and runtime execution engines is critical. Under ONNX Runtime 1.29 on ARM Cortex-A76 (\texttt{performance} governor), 4-thread dynamic INT8 incurs a 1.46$\times$ to 2.74$\times$ latency penalty due to execution graph fragmentation into 357 disjoint operators (whereas 1-thread penalties are 1.10$\times$--1.31$\times$, and ShuffleNetV2 is 1.05$\times$ faster at 1T). Conversely, static per-channel QDQ fuses convolutions into native \texttt{QLinearConv} kernels, enabling hardware acceleration across compact CNNs (7.66\,ms on MobileNetV2, 6.56\,ms on ShuffleNetV2, and 18.65\,ms on EfficientNet-B0). Note that this operator-fusion behavior is specific to ONNX Runtime CPU EP and does not directly transfer to microcontroller runtimes such as TFLite Micro or CMSIS-NN.
 
-Third, system designers must enforce class-conditional safety constraints during compression. Unweighted channel pruning starves the lethal minority pathogen (\textit{Newcastle Disease}, 8.16\% prevalence), collapsing NCD recall from 94.33\% to 53.90\% under static QDQ at 30\% sparsity. Inverse-frequency weighting ($w_{\text{NCD}}=3.05$) with FP32 teacher distillation recovers static QDQ sensitivity to 82.27\% [75.14\%, 87.69\%]. For operational deployment on Raspberry Pi 5, \textbf{ShuffleNetV2 Static QDQ} (6.29\,ms, 159.1 FPS, 97.57\% accuracy, 94.33\% NCD recall) and \textbf{MobileNetV2 Static QDQ} (7.59\,ms, 131.8 FPS, 97.74\% accuracy, 94.33\% NCD recall) provide the most advantageous configurations, balancing real-time throughput with high pathogen sensitivity.
+Third, system designers must enforce class-conditional safety constraints during compression. Unweighted 12-epoch channel pruning at 30\% sparsity reduces MobileNetV2 NCD recall from 94.33\% to 53.90\% under static QDQ, whereas a 30-epoch class-weighted distilled checkpoint ($w_{\text{NCD}}=3.05$) achieves 82.27\% [75.14\%, 87.69\%] under static QDQ (with 30-epoch FP32 controls showing that extended fine-tuning at 86.88\% and class weighting at 91.49\% drive the minority-class recovery, rather than distillation itself). For operational deployment on Raspberry Pi 5 under ORT CPU EP, \textbf{ShuffleNetV2 Static QDQ} (6.56\,ms, 152.4 FPS, 97.69\% balanced / 97.57\% class-ordered accuracy, 95.74\% / 94.33\% NCD recall) and \textbf{MobileNetV2 Static QDQ} (7.66\,ms, 130.6 FPS, 97.69\% / 97.74\% accuracy, 95.04\% / 94.33\% NCD recall) provide the most advantageous tested configurations, balancing real-time throughput with high pathogen sensitivity.
 
 \section{Conclusion}
-In this paper, we localized, mathematically diagnosed, and mitigated post-training quantization collapse of lightweight CNNs in edge avian disease surveillance. An algorithmic perceptual hash audit identified 617 near-duplicate pairs in published benchmarks, establishing an 8,153-image sterile dataset ($n=1,728$ test samples). Our SQNR analysis shows that cross-channel weight variance in depthwise separable convolutions degrades effective bit-width to $B_{\text{eff}} \le 4.09$ bits, inducing mode collapse in EfficientNet-B0 (10.42\% accuracy). Static per-channel QDQ calibration mitigates this failure, restoring diagnostic accuracy to 94.56\% on EfficientNet-B0, 97.74\% on MobileNetV2, and 97.57\% on ShuffleNetV2. Furthermore, structured channel pruning demonstrates that structural parameter removal collapses minority sensitivity, while class-weighted distillation recovers static QDQ sensitivity to 82.27\%. Physical benchmarking on Raspberry Pi 5 confirmed that static per-channel QDQ fuses into native \texttt{QLinearConv} kernels, offering superior throughput and Pareto efficiency over pruned alternatives.
+In this paper, we localized, analyzed, and mitigated post-training quantization collapse of lightweight CNNs in edge avian disease surveillance. An algorithmic perceptual hash audit identified 617 near-duplicate pairs in published benchmarks, establishing an 8,153-image sterile dataset ($n=1,728$ test samples). Our SQNR analysis shows that cross-channel weight variance in batch-norm-folded depthwise separable convolutions rounds 57 channels to zero ($B_{\text{eff}} = 0$ bits) and degrades mean depthwise SQNR to 27.97\,dB, inducing mode collapse in EfficientNet-B0 (10.42\% accuracy). Static per-channel QDQ calibration elevates depthwise SQNR to 44.42\,dB and mitigates collapse on unpruned models, restoring EfficientNet-B0 to 90.22\% (512-image balanced) and 94.56\% (100-image single-class), while MobileNetV2 and ShuffleNetV2 both reach 97.69\%. Furthermore, 12-epoch unweighted structured channel pruning ($s=0.30$) reduces MobileNetV2 static QDQ NCD recall to 53.90\%, whereas 30-epoch class-weighted fine-tuning with distillation yields 82.27\% (with 30-epoch FP32 controls confirming that extended fine-tuning and class weighting drive most of the gain). Physical benchmarking on Raspberry Pi 5 (\texttt{performance} governor, 200 runs) confirmed that static per-channel QDQ fuses into native \texttt{QLinearConv} kernels under ONNX Runtime CPU EP, delivering superior throughput and Pareto efficiency on ARM Cortex-A76 among the tested configurations (note that $s=0.50$ was not evaluated under static QDQ).
 
 \section*{Acknowledgements}
 The authors thank Amirul Al Aziz and Muhammad Iqbal Hidayatullah for preliminary exploratory contributions at ICAIDES 2026. Supported by the Department of Informatics, Universitas Darussalam Gontor.
 
-\newpage
-\begin{thebibliography}{29}
-\fontsize{6.2pt}{7.4pt}\selectfont
-\setlength{\itemsep}{-1.0pt}
+\section*{Conflict of Interest}
+The authors have declared that no competing interests exist.
+
+\section*{Data Availability}
+The underlying poultry fecal image dataset is publicly available via Zenodo (doi:10.5281/zenodo.4628934) and Hugging Face (\url{https://huggingface.co/datasets/Dianyo/poultry-fecal-fl}). Sterile split manifests, evaluation scripts, and quantized model benchmarks are available from the corresponding author upon reasonable request.
+
+\begin{thebibliography}{22}
+\footnotesize
+\setlength{\itemsep}{2pt}
 \setlength{\parskip}{0pt}
-
-\bibitem{almumtaz2026icaides}
-F. J. Al Mumtaz, A. Al Aziz, and M. I. Hidayatullah, ``Efficient post-training quantization of lightweight convolutional networks for avian disease diagnosis,'' in \textit{Proc. IEEE ICAIDES}, 2026, pp. 1--5.
-
 \bibitem{machuve2021poultry}
 D. Machuve, E. Nwankwo, N. Mduma, H. Mbelwa, E. Maguo, and C. Munisi, ``Machine learning dataset for poultry diseases diagnostics,'' \textit{Zenodo}, doi: 10.5281/zenodo.4628934, 2021.
 
 \bibitem{dianyo2022fecal}
-Dianyo, ``Poultry-fecal-fl benchmark dataset,'' \textit{Hugging Face Datasets}, 2022.
+Dianyo, ``Poultry-fecal-fl benchmark dataset,'' \textit{Hugging Face Datasets}, \url{https://huggingface.co/datasets/Dianyo/poultry-fecal-fl}, 2022.
 
 \bibitem{jacob2018quantization}
 B. Jacob, S. Kligys, B. Chen, et al., ``Quantization and training of neural networks for efficient integer-arithmetic-only inference,'' in \textit{Proc. IEEE CVPR}, 2018, pp. 2704--2713.
@@ -434,8 +443,14 @@ B. Jacob, S. Kligys, B. Chen, et al., ``Quantization and training of neural netw
 \bibitem{wu2019tinyml}
 C. J. Wu, D. Brooks, K. Chen, et al., ``Machine learning at Facebook: Understanding inference at the edge,'' in \textit{Proc. IEEE HPCA}, 2019, pp. 331--344.
 
+\bibitem{lin2022mcunetv2}
+J. Lin, W. M. Chen, H. Cai, C. Gan, and S. Han, ``Memory-efficient patch-based inference for tiny deep learning,'' in \textit{Proc. NeurIPS}, 2021, pp. 2346--2358.
+
 \bibitem{tan2019efficientnet}
 M. Tan and Q. V. Le, ``EfficientNet: Rethinking model scaling for convolutional neural networks,'' in \textit{Proc. ICML}, 2019, pp. 6105--6114.
+
+\bibitem{almumtaz2026icaides}
+F. J. Al Mumtaz, A. Al Aziz, and M. I. Hidayatullah, ``Efficient post-training quantization of lightweight convolutional networks for avian disease diagnosis,'' in \textit{Proc. IEEE ICAIDES}, 2026, accepted for presentation.
 
 \bibitem{sandler2018mobilenetv2}
 M. Sandler, A. Howard, M. Zhu, et al., ``MobileNetV2: Inverted residuals and linear bottlenecks,'' in \textit{Proc. IEEE CVPR}, 2018, pp. 4510--4520.
@@ -443,56 +458,23 @@ M. Sandler, A. Howard, M. Zhu, et al., ``MobileNetV2: Inverted residuals and lin
 \bibitem{ma2018shufflenet}
 N. Ma, X. Zhang, H. T. Zheng, and J. Sun, ``ShuffleNet V2: Practical guidelines for efficient CNN architecture design,'' in \textit{Proc. ECCV}, 2018, pp. 116--131.
 
+\bibitem{selvaraju2017gradcam}
+R. R. Selvaraju, M. Cogswell, A. Das, et al., ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \textit{Proc. IEEE ICCV}, 2017, pp. 618--626.
+
+\bibitem{lei2026realtime}
+J. Lei, ``Real-time embedded image processing using optimized CNN-transformer architectures,'' \textit{J. Comput. Sci. Eng.}, vol. 20, no. 3, pp. 177--188, Sep. 2026, doi: 10.5626/JCSE.2026.20.3.177.
+
 \bibitem{nagel2021whitepaper}
 M. Nagel, M. Fournarakis, R. A. Amjad, et al., ``A white paper on neural network quantization,'' \textit{arXiv preprint arXiv:2106.08295}, 2021.
+
+\bibitem{gholami2022survey}
+A. Gholami, S. Kim, Z. Dong, Z. Yao, M. W. Mahoney, and K. Keutzer, ``A survey of quantization methods for efficient neural network inference,'' \textit{Low-Power Computer Vision}, Chapman and Hall/CRC, 2022, pp. 291--326.
 
 \bibitem{krishnamoorthi2018quantizing}
 R. Krishnamoorthi, ``Quantizing deep convolutional networks for efficient inference: A whitepaper,'' \textit{arXiv preprint arXiv:1806.08342}, 2018.
 
 \bibitem{banner2019post}
 R. Banner, Y. Nahshan, and D. Soudry, ``Post training 4-bit quantization of convolutional networks for rapid-deployment,'' in \textit{Proc. NeurIPS}, 2019, pp. 7950--7958.
-
-\bibitem{fang2023depgraph}
-G. Fang, X. Ma, M. Song, M. B. Mi, and X. Wang, ``DepGraph: Towards any structural pruning,'' in \textit{Proc. IEEE CVPR}, 2023, pp. 16091--16101.
-
-\bibitem{he2017channel}
-Y. He, X. Zhang, and J. Sun, ``Channel pruning for accelerating very deep neural networks,'' in \textit{Proc. IEEE ICCV}, 2017, pp. 1389--1397.
-
-\bibitem{selvaraju2017gradcam}
-R. R. Selvaraju, M. Cogswell, A. Das, et al., ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \textit{Proc. IEEE ICCV}, 2017, pp. 618--626.
-
-\bibitem{howard2017mobilenets}
-A. G. Howard, M. Zhu, B. Chen, et al., ``MobileNets: Efficient convolutional neural networks for mobile vision applications,'' \textit{arXiv preprint arXiv:1704.04861}, 2017.
-
-\bibitem{han2015deep}
-S. Han, H. Mao, and W. J. Dally, ``Deep compression: Compressing deep neural networks with pruning, trained quantization and Huffman coding,'' in \textit{Proc. ICLR}, 2016.
-
-\bibitem{li2016pruning}
-H. Li, A. Kadav, I. Durdanovic, H. Samet, and H. P. Graf, ``Pruning filters for efficient ConvNets,'' in \textit{Proc. ICLR}, 2017.
-
-\bibitem{liu2017learning}
-Z. Liu, J. Li, Z. Shen, G. Huang, S. Yan, and C. Zhang, ``Learning efficient convolutional networks through network slimming,'' in \textit{Proc. IEEE ICCV}, 2017, pp. 2736--2744.
-
-\bibitem{wang2020pruning}
-H. Wang, C. Qin, Y. Zhang, and Y. Fu, ``Neural pruning via growing regularization,'' in \textit{Proc. ICLR}, 2021.
-
-\bibitem{gholami2022survey}
-A. Gholami, S. Kim, Z. Dong, Z. Yao, M. W. Mahoney, and K. Keutzer, ``A survey of quantization methods for efficient neural network inference,'' \textit{Low-Power Computer Vision}, Chapman and Hall/CRC, 2022, pp. 291--326.
-
-\bibitem{lin2022mcunetv2}
-J. Lin, W. M. Chen, H. Cai, C. Gan, and S. Han, ``Memory-efficient patch-based inference for tiny deep learning,'' in \textit{Proc. NeurIPS}, 2021, pp. 2346--2358.
-
-\bibitem{fedorov2022tinyml}
-I. Fedorov, R. P. Adams, P. N. Whatmough, and M. Mattina, ``SpArSe: Sparse architecture search for CNNs on resource-constrained microcontrollers,'' in \textit{Proc. NeurIPS}, 2019, pp. 4821--4832.
-
-\bibitem{blalock2020state}
-D. Blalock, J. J. Gonzalez Ortiz, J. Frankle, and J. Guttag, ``What is the state of neural network pruning?'' in \textit{Proc. MLSys}, 2020, pp. 129--146.
-
-\bibitem{alvarez2016compression}
-J. M. Alvarez and M. Salzmann, ``Learning the number of neurons in deep networks,'' in \textit{Proc. NeurIPS}, 2016, pp. 2270--2278.
-
-\bibitem{zhang2018shufflenet}
-X. Zhang, X. Zhou, M. Lin, and J. Sun, ``ShuffleNet: An extremely efficient convolutional neural network for mobile devices,'' in \textit{Proc. IEEE CVPR}, 2018, pp. 6848--6856.
 
 \bibitem{nagel2019dfq}
 M. Nagel, R. A. Amjad, M. van Baalen, C. Louizos, and T. Blankevoort, ``Data-free quantization through weight equalization and bias correction,'' in \textit{Proc. IEEE ICCV}, 2019, pp. 1325--1334.
@@ -503,36 +485,47 @@ T. Sheng, C. Feng, S. Zhuo, X. Zhang, L. Shen, and M. Shen, ``A quantization-fri
 \bibitem{yun2021smooth}
 S. Yun and A. Wong, ``Do all MobileNets quantize poorly? Gaining insights into the effect of quantization on depthwise separable convolutional networks through the eyes of multi-scale distributional dynamics,'' in \textit{Proc. IEEE/CVF CVPR Workshops}, 2021, pp. 2404--2412.
 
-\bibitem{lei2026realtime}
-J. Lei, ``Real-time embedded image processing using optimized CNN-transformer architectures,'' \textit{J. Comput. Sci. Eng.}, vol. 20, no. 3, pp. 177--188, Sep. 2026, doi: 10.5626/JCSE.2026.20.3.177.
+\bibitem{han2015deep}
+S. Han, H. Mao, and W. J. Dally, ``Deep compression: Compressing deep neural networks with pruning, trained quantization and Huffman coding,'' in \textit{Proc. ICLR}, 2016.
+
+\bibitem{he2017channel}
+Y. He, X. Zhang, and J. Sun, ``Channel pruning for accelerating very deep neural networks,'' in \textit{Proc. IEEE ICCV}, 2017, pp. 1389--1397.
+
+\bibitem{blalock2020state}
+D. Blalock, J. J. Gonzalez Ortiz, J. Frankle, and J. Guttag, ``What is the state of neural network pruning?'' in \textit{Proc. MLSys}, 2020, pp. 129--146.
+
+\bibitem{fang2023depgraph}
+G. Fang, X. Ma, M. Song, M. B. Mi, and X. Wang, ``DepGraph: Towards any structural pruning,'' in \textit{Proc. IEEE CVPR}, 2023, pp. 16091--16101.
 \end{thebibliography}
 
+\begin{figure*}[b]
 \section*{Author Biographies}
 
 \noindent
-\begin{minipage}[t]{0.18\columnwidth}
+\begin{minipage}[t]{2.0cm}
 \vspace{0pt}
-\includegraphics[width=\linewidth,height=0.95cm,keepaspectratio]{figures/author_fatih.jpg}
+\includegraphics[width=2.0cm,height=2.5cm,keepaspectratio]{figures/author_fatih.jpg}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.79\columnwidth}
+\begin{minipage}[t]{\dimexpr\textwidth-2.4cm\relax}
 \vspace{0pt}
-\textbf{Fatih Jawwad Al Mumtaz}\par\vspace{0.05em}
-\fontsize{6.0pt}{7.2pt}\selectfont
+\small
+\textbf{Fatih Jawwad Al Mumtaz}\par\vspace{0.25em}
 Fatih Jawwad Al Mumtaz is an undergraduate student in Informatics at Universitas Darussalam Gontor, Indonesia. His research focuses on Edge AI, neural network quantization, structured channel pruning, and embedded computer vision.
 \end{minipage}
 
-\vspace{0.1em}
+\vspace{1.0em}
 
 \noindent
-\begin{minipage}[t]{0.18\columnwidth}
+\begin{minipage}[t]{2.0cm}
 \vspace{0pt}
-\includegraphics[width=\linewidth,height=0.95cm,keepaspectratio]{figures/author_farrel.jpg}
+\includegraphics[width=2.0cm,height=2.5cm,keepaspectratio]{figures/author_farrel.jpg}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.79\columnwidth}
+\begin{minipage}[t]{\dimexpr\textwidth-2.4cm\relax}
 \vspace{0pt}
-\textbf{Farrel Ghozy Afifuddin}\par\vspace{0.05em}
-\fontsize{6.0pt}{7.2pt}\selectfont
-Farrel Ghozy Afifuddin is an undergraduate student in Informatics at Universitas Darussalam Gontor, Indonesia. His research interests include applied machine learning, edge computing optimization, and model compression for embedded IoT.
+\small
+\textbf{Farrel Ghozy Affifudin}\par\vspace{0.25em}
+Farrel Ghozy Affifudin is an undergraduate student in Informatics at Universitas Darussalam Gontor, Indonesia. His research interests include applied machine learning, edge computing optimization, and model compression for embedded IoT.
 \end{minipage}
+\end{figure*}
 
 \end{document}

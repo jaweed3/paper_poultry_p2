@@ -9,7 +9,7 @@
 
 Official research repository and reproducible artifact for the journal paper:
 > **"Localizing INT8 Quantization Collapse and Channel Pruning for Resilient Edge Poultry Disease Diagnosis"**  
-> *Fatih Jawwad Al Mumtaz and Farrel Ghozy Afifuddin*  
+> *Fatih Jawwad Al Mumtaz and Farrel Ghozy Affifudin*  
 > Submitted to **Journal of Computing Science and Engineering (JCSE)**, Korean Institute of Information Scientists and Engineers (KIISE).
 
 ---
@@ -166,7 +166,7 @@ This repository contains the complete experimental artifact, sterile split manif
 ```bibtex
 @article{almumtaz2026localizing,
   title={Localizing INT8 Quantization Collapse and Channel Pruning for Resilient Edge Poultry Disease Diagnosis},
-  author={Al Mumtaz, Fatih Jawwad and Afifuddin, Farrel Ghozy},
+  author={Al Mumtaz, Fatih Jawwad and Affifudin, Farrel Ghozy},
   journal={Journal of Computing Science and Engineering (JCSE)},
   volume={20},
   number={4},
